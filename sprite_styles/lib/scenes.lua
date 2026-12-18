@@ -5,6 +5,9 @@
 --         256x256, the 240x112 scene in the top-left corner).
 --   gen4  Platinum battle backgrounds, decoded from the dump (lib/platinum.lua
 --         P.background: 256x192, the scene in the top 144 rows).
+--   gen5  Black/White 3D battle scenes, rendered from the dump
+--         (lib/blackwhite.lua B.battleScene): scenery plus each platform
+--         as its own layer, drawn wider than the DS screen.
 --
 -- Every scene is cut to the frame the game draws (240x160 on Gen 3, 160x144
 -- on Gen 1 / Gen 2) and to the wide picture the 16:9 bars show around it,
@@ -99,6 +102,16 @@ return function(mod, helpers)
     return { data = data, w = 256, h = 160, enemy = { 192, 88 }, source = "platinum" }
   end
 
+  -- name: "<bg>" or "<bg>/<stage>" (batt_bg / batt_stage numbers, e.g.
+  -- "02" or "06/22"); seasonal variants follow the month
+  local function gen5Scene(name)
+    local B = Sources and Sources.blackwhite
+    if not (B and B.battleScene) then return nil end
+    local bg, stage = tostring(name):match("^(%w+)/(%w+)$")
+    if not bg then bg = tostring(name) end
+    return B.battleScene(bg, stage)
+  end
+
   local function pingPong(n, length)
     local period = 2 * length
     local k = n % period
@@ -165,7 +178,7 @@ return function(mod, helpers)
 
   local cache = {}
   -- (frame ImageData, wide ImageData) of a ROM background, or nil.
-  --   pack: "gen3" | "gen4"; name: terrain key (gen3) or Platinum index
+  --   pack: "gen3" | "gen4" | "gen5"; name: terrain key (gen3) or Platinum index
   --   target: "gba" (Gen 3 games) | "gb" (Gen 1 / Gen 2 games)
   function X.build(pack, name, target)
     local key = pack .. ":" .. tostring(name) .. ":" .. target
@@ -179,6 +192,7 @@ return function(mod, helpers)
     local okS, scene = pcall(function()
       if pack == "gen3" then return gen3Scene(name) end
       if pack == "gen4" then return gen4Scene(name) end
+      if pack == "gen5" then return gen5Scene(name) end
     end)
     if not (t and okS and scene) then
       if not okS then info("Sprite Styles: %s background %s failed (%s)", pack, tostring(name), tostring(scene)) end

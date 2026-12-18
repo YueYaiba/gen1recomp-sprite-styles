@@ -10,7 +10,7 @@
 -- Layouts follow the public G3D documentation, GBATEK and apicula's
 -- reader (MIT).
 
-local bit = require("bit")
+local bit = bit or require("bit")
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local byte, floor, sqrt = string.byte, math.floor, math.sqrt
 local min, max = math.min, math.max
@@ -670,7 +670,10 @@ local function sampler(tex, mat)
     end
     return c % size
   end
+  local useMtx = band(mat.flag, 1) ~= 0
+  local ss, st, ts, tt = mat.tsS, mat.tsT, mat.ttS * w, mat.ttT * h
   return function(u, v)
+    if useMtx then u, v = u * ss + ts, v * st + tt end
     local x = wrap(floor(u), w, repS, flipS)
     local y = wrap(floor(v), h, repT, flipT)
     return px[y * w + x]
@@ -678,9 +681,13 @@ local function sampler(tex, mat)
 end
 
 -- draw triangles into fb; `textures(mat)` returns a decoded texture or nil
+-- cam.window = { sw, sh, ox, oy }: project as for an sw x sh screen whose
+-- top-left corner sits at (ox, oy) in the (larger) frame
 function N.draw(fb, tris, cam, textures)
   local W, H = fb.w, fb.h
-  local vp = viewProj(cam, W, H)
+  local win = cam.window or { sw = W, sh = H, ox = 0, oy = 0 }
+  local SW, SH, OX, OY = win.sw, win.sh, win.ox, win.oy
+  local vp = viewProj(cam, SW, SH)
   local fr, fg, fbb, fz, fa = fb.r, fb.g, fb.b, fb.z, fb.a
   local function project(v)
     local x, y, z = v[1], v[2], v[3]
@@ -707,12 +714,15 @@ function N.draw(fb, tris, cam, textures)
     end
     return out
   end
-  local function raster(a, b, c, tex, smp, alpha, translucent)
+  -- winding as seen on screen: counter-clockwise (y up) = front, as in
+  -- OpenGL, which the G3D exporters follow
+  N.frontIsCCW = N.frontIsCCW ~= false
+  local function raster(a, b, c, tex, smp, alpha, translucent, front, back)
     -- screen coords
     local P = {}
     for i, v in ipairs({ a, b, c }) do
       local iw = 1 / v[4]
-      P[i] = { (v[1] * iw * 0.5 + 0.5) * W, (0.5 - v[2] * iw * 0.5) * H, iw,
+      P[i] = { (v[1] * iw * 0.5 + 0.5) * SW + OX, (0.5 - v[2] * iw * 0.5) * SH + OY, iw,
                v[5] * iw, v[6] * iw, v[7] * iw, v[8] * iw, v[9] * iw }
     end
     local x0 = max(0, floor(min(P[1][1], P[2][1], P[3][1])))
@@ -723,6 +733,9 @@ function N.draw(fb, tris, cam, textures)
     local ax, ay, bx, by, cx, cy = P[1][1], P[1][2], P[2][1], P[2][2], P[3][1], P[3][2]
     local area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
     if area == 0 then return end
+    -- pixel y runs down: a counter-clockwise triangle has area < 0 here
+    local isFront = (area < 0) == N.frontIsCCW
+    if (isFront and not front) or ((not isFront) and not back) then return end
     local inv = 1 / area
     for y = y0, y1 do
       local py = y + 0.5
@@ -781,9 +794,11 @@ function N.draw(fb, tris, cam, textures)
       local tex = mat and textures and textures(mat)
       local smp = tex and sampler(tex, mat)
       local alpha = (mat and mat.alpha or 31) / 31
+      local front, back = true, true
+      if mat and not N.noCull then front, back = mat.front, mat.back end
       local poly = clip({ project(t[1]), project(t[2]), project(t[3]) })
       for k = 2, #poly - 1 do
-        raster(poly[1], poly[k], poly[k + 1], tex, smp, alpha, translucent)
+        raster(poly[1], poly[k], poly[k + 1], tex, smp, alpha, translucent, front, back)
       end
     end
   end

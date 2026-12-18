@@ -125,8 +125,9 @@ mod.options:define({
       { "ESSENTIALS DS", "essentials" },
       { "GEN 3 FRLG/EMERALD", "gen3" },
       { "GEN 4 PLATINUM", "gen4" },
+      { "GEN 5 BLACK/WHITE", "gen5" },
     },
-    description = "Battle scenes per area in every game, wide enough to fill a 16:9 screen. GEN 3 reads the backgrounds of your FireRed/LeafGreen (else Emerald) import, GEN 4 those of your Platinum dump; in FireRed/LeafGreen/Ruby/Sapphire/Emerald, GEN 3 is the game's own. Applies immediately." },
+    description = "Battle scenes per area in every game, wide enough to fill a 16:9 screen. GEN 3 reads the backgrounds of your FireRed/LeafGreen (else Emerald) import, GEN 4 those of your Platinum dump, GEN 5 renders the 3D scenes of your Black/White dump (seasons follow the month); in FireRed/LeafGreen/Ruby/Sapphire/Emerald, GEN 3 is the game's own. Applies immediately." },
   { key = "transitions", label = "BATTLE TRANSITIONS", type = "toggle", default = true,
     description = "With battle backgrounds on: a full-screen 16:9 transition (swirls, wipes, hexagons...) leads into each battle." },
   { key = "widebars", label = "FILL 16:9 BARS", type = "toggle", default = true,
@@ -138,7 +139,7 @@ mod.options:define({
 -- background set; a saved choice that no longer exists falls back to SHOWDOWN
 local function bgPack()
   local pack = option("bgpack", "showdown")
-  if pack ~= "off" and pack ~= "showdown" and pack ~= "essentials" and pack ~= "gen3" and pack ~= "gen4" then
+  if pack ~= "off" and pack ~= "showdown" and pack ~= "essentials" and pack ~= "gen3" and pack ~= "gen4" and pack ~= "gen5" then
     return "showdown"
   end
   -- the Gen 3 games' own backgrounds are already the GEN 3 set
@@ -147,7 +148,7 @@ local function bgPack()
 end
 
 -- backgrounds read from the player's games (lib/scenes.lua)
-local ROM_PACKS = { gen3 = true, gen4 = true }
+local ROM_PACKS = { gen3 = true, gen4 = true, gen5 = true }
 local makeScenes = loadData("lib/scenes.lua")
 local Scenes = type(makeScenes) == "function" and Sources
   and makeScenes(mod, { info = info, sources = Sources }) or nil
