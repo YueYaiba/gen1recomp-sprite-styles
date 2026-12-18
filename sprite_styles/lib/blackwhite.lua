@@ -1,0 +1,189 @@
+-- Sprite Styles: GEN 5 trainers from the player's own Pokemon Black/White dump.
+--
+-- The dump is an optional import of this mod (manifest optional_imports
+-- "blackwhite"); the launcher copies it into the mod's private baseroms/
+-- folder and mod.imports reads byte ranges of it.  Nothing is extracted to
+-- disk: a trainer is decoded the first time it is shown.
+--
+-- /a/0/7/2 holds the trainer front sprites, eight members per sprite group:
+--   0 static 80x80 NCGR, 1 animation parts NCGR, 2 NCER, 3 NANR, 4 NMCR,
+--   5 NMAR, 6 animation data, 7 NCLR
+-- read with Gen1Recomp's own Black/White decoders (src/import/gen5).  The
+-- groups follow the trainer classes, skipping classes without a sprite
+-- (data/trainers.lua maps looks to groups).
+
+return function(mod, helpers)
+  local info = helpers.info
+  local B = {}
+
+  local IMPORT = "blackwhite"
+  local TRAINERS = "a/0/7/2"
+
+  local warned = {}
+  local function warnOnce(key, fmt, ...)
+    if warned[key] then return end
+    warned[key] = true
+    mod.log:warn(fmt, ...)
+  end
+
+  local byte = string.byte
+  local function u16(s, o) local a, b = byte(s, o, o + 1); return (a or 0) + (b or 0) * 256 end
+  local function u32(s, o)
+    local a, b, c, d = byte(s, o, o + 3)
+    return (a or 0) + (b or 0) * 256 + (c or 0) * 65536 + (d or 0) * 16777216
+  end
+
+  local function read(offset, length)
+    local ok, bytes = pcall(mod.imports.read, mod.imports, IMPORT, offset, length)
+    if ok and type(bytes) == "string" and #bytes == length then return bytes end
+    return nil
+  end
+
+  local okN, Narc = pcall(require, "src.import.gen5.Narc")
+  local okL, Lz = pcall(require, "src.import.gen5.Lz")
+  local okG, Graphics = pcall(require, "src.import.gen5.Graphics")
+  local okC, Cells = pcall(require, "src.import.gen5.Cells")
+
+  -- path -> {start, size} through the cartridge's own file name table
+  local function resolve(fnt, fat, path)
+    local dir = 0
+    local parts = {}
+    for p in path:gmatch("[^/]+") do parts[#parts + 1] = p end
+    for i, name in ipairs(parts) do
+      local entry = 1 + dir * 8
+      local pos = 1 + u32(fnt, entry)
+      local fileId = u16(fnt, entry + 4)
+      local found
+      while pos <= #fnt do
+        local len = byte(fnt, pos) or 0
+        if len == 0 then break end
+        local isDir, nlen = len >= 128, len % 128
+        local nm = fnt:sub(pos + 1, pos + nlen)
+        pos = pos + 1 + nlen
+        if isDir then
+          local id = u16(fnt, pos) - 0xF000
+          pos = pos + 2
+          if nm == name and i < #parts then found = { dir = id }; break end
+        else
+          if nm == name and i == #parts then found = { file = fileId }; break end
+          fileId = fileId + 1
+        end
+      end
+      if not found then return nil end
+      if found.dir then dir = found.dir
+      else
+        local f = 1 + found.file * 8
+        local s, e = u32(fat, f), u32(fat, f + 4)
+        if e < s then return nil end
+        return { start = s, size = e - s }
+      end
+    end
+    return nil
+  end
+
+  local rom -- false = unavailable
+  local function fail(why)
+    warnOnce("rom", "Sprite Styles: GEN 5 trainers can't read your Black/White dump (%s); the game's own trainers stay on.", why)
+    rom = false
+    return nil
+  end
+
+  local function open()
+    if rom ~= nil then return rom or nil end
+    if not (okN and okL and okG and okC) then
+      return fail("this Gen1Recomp build has no Black/White decoder")
+    end
+    if not (mod.imports and type(mod.imports.info) == "function") then
+      return fail("this Gen1Recomp build has no mod imports")
+    end
+    local okI, inf = pcall(mod.imports.info, mod.imports, IMPORT)
+    if not (okI and type(inf) == "table") then
+      warnOnce("rom", "Sprite Styles: GEN 5 trainers need your Pokemon Black or White dump: open the mod manager in the launcher, pick Sprite Styles and import it. The game's own trainers stay on.")
+      rom = false
+      return nil
+    end
+    local header = read(0, 0x60)
+    if not header then return fail("the dump could not be read") end
+    local code = header:sub(0x0D, 0x10)
+    if code:sub(1, 3) ~= "IRB" and code:sub(1, 3) ~= "IRA" then
+      return fail("game code " .. code .. " is not Pokemon Black or White")
+    end
+    local fntOff, fntSize = u32(header, 0x41), u32(header, 0x45)
+    local fatOff, fatSize = u32(header, 0x49), u32(header, 0x4D)
+    if fntSize <= 0 or fntSize > 4 * 1024 * 1024 or fatSize <= 0 or fatSize > 4 * 1024 * 1024 then
+      return fail("unexpected cartridge layout")
+    end
+    local fnt, fat = read(fntOff, fntSize), read(fatOff, fatSize)
+    if not (fnt and fat) then return fail("the file tables could not be read") end
+    local file = resolve(fnt, fat, TRAINERS)
+    if not file or file.size <= 0 or file.size > 16 * 1024 * 1024 then
+      return fail(TRAINERS .. " not found")
+    end
+    local bytes = read(file.start, file.size)
+    local okO, archive = pcall(Narc.open, bytes or "")
+    if not (bytes and okO and archive) then return fail("the trainer archive could not be opened") end
+    rom = { code = code, trainers = archive }
+    info("Sprite Styles: Gen 5 trainers from your Black/White dump (%s)", code)
+    return rom
+  end
+
+  function B.available() return open() ~= nil end
+
+  -- Static front pic of trainer sprite group `group`, as ImageData: cell 0
+  -- of the NCER (member 2) drawn from the 80x80 NCGR (member 0), 1D-mapped
+  -- with a 64-byte step, in the NCLR's colours (member 7, index 0 clear).
+  function B.trainer(group)
+    local r = open()
+    if not r or group < 0 or group * 8 + 7 >= r.trainers.count then return nil end
+    local base = group * 8
+    local ok, image = pcall(function()
+      local function member(k) return Lz.decode(r.trainers.member(base + k)) end
+      local graphics = Graphics.parseGraphics(member(0))
+      local cells = Cells.parse(member(2))
+      local pal = Graphics.parsePalette(member(7))
+      local cell = assert(cells.cells[1], "no cell")
+      local oams = {}
+      for i, oam in ipairs(cell.oams) do
+        if not oam.disabled then oams[#oams + 1] = { oam = oam, i = i } end
+      end
+      -- lower priority numbers are in front: draw them last
+      table.sort(oams, function(a, b)
+        if a.oam.priority ~= b.oam.priority then return a.oam.priority > b.oam.priority end
+        return a.i > b.i
+      end)
+      local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+      for _, o in ipairs(oams) do
+        local oam = o.oam
+        x0, y0 = math.min(x0, oam.x), math.min(y0, oam.y)
+        x1, y1 = math.max(x1, oam.x + oam.width), math.max(y1, oam.y + oam.height)
+      end
+      assert(x1 > x0 and y1 > y0 and x1 - x0 <= 256 and y1 - y0 <= 256, "bad cell bounds")
+      local out = love.image.newImageData(x1 - x0, y1 - y0)
+      for _, o in ipairs(oams) do
+        local oam = o.oam
+        local first = oam.tile_index * 2
+        local across = oam.width / 8
+        for py = 0, oam.height - 1 do
+          for px = 0, oam.width - 1 do
+            local sx = oam.flip_h and oam.width - 1 - px or px
+            local sy = oam.flip_v and oam.height - 1 - py or py
+            local tile = first + math.floor(sy / 8) * across + math.floor(sx / 8)
+            local color = graphics:getPixel(tile, sx % 8, sy % 8)
+            local c = color ~= 0 and pal.colors[color + 1]
+            if c then
+              out:setPixel(oam.x - x0 + px, oam.y - y0 + py, c.r / 255, c.g / 255, c.b / 255, 1)
+            end
+          end
+        end
+      end
+      return out
+    end)
+    if not ok then
+      warnOnce("decode" .. group, "Sprite Styles: a Black/White trainer (%d) did not decode (%s).", group, tostring(image))
+      return nil
+    end
+    return image
+  end
+
+  return B
+end

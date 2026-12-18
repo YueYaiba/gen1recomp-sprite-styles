@@ -1,0 +1,4 @@
+sprite_styles/baseroms/
+*.nds
+.DS_Store
+Thumbs.db

@@ -1,0 +1,28 @@
+return {
+  summary = "Choose Gen 1, 2, 3, 4 or 5 Pokemon and trainer sprites from your own imported games, animated like the originals.",
+  author = "Sprite Styles",
+  tags = { "cosmetic", "graphics", "battle" },
+  differences = {
+    changed = { "Pokemon battle sprites in Gen 1, 2 and 3 games", "Opponent trainer sprites", "Battle backgrounds in every game", "Gen 3 summary and Pokedex pictures" },
+    added = { "SPRITE STYLE, ANIMATION, TRAINER STYLE, BATTLE BACKGROUNDS and BATTLE TRANSITIONS options" },
+    known = {
+      "Pokemon sprites come from your imports: GEN 1 = Red/Blue or Yellow, GEN 2 = Crystal, GEN 3 = Emerald, GEN 4 = your Platinum dump (optional import), GEN 5 = the Black/White importer",
+      "Delete the baseroms folder before sharing the mod if you imported Platinum",
+      "Gen 1 styles cover #1-151 and Gen 2 #1-251; later species keep the game's art",
+      "Trainer sprites come from your imports too: GEN 3 = FireRed/LeafGreen and Emerald, GEN 5 = your Black/White dump (optional import)",
+      "Gen 2 and Gen 3 back sprites are static",
+      "Alternate forms keep the game's art",
+      "Gen 1/2 trainer sprites change from the next battle",
+      "Trainer sprites are static; trainers without a sprite in a style keep the game's art",
+    },
+  },
+  credits = {
+    { who = "Pokemon Showdown (play.pokemonshowdown.com)", for_ = "battle backgrounds (Showdown set)" },
+    { who = "Pokemon Essentials (Maruno and contributors)", for_ = "ESSENTIALS DS battle backgrounds and the battle transition masks" },
+    { who = "Nintendo / Creatures Inc. / GAME FREAK inc.", for_ = "all Pokemon artwork" },
+    { who = "pret/pokeplatinum decompilation (github.com/pret/pokeplatinum)", for_ = "Platinum sprite, trainer and background formats and the animation engine the GEN 4 port follows" },
+    { who = "pret/pokeemerald and pret/pokefirered decompilations", for_ = "Gen 3 trainer picture ids" },
+    { who = "BOIS CLUB GAMES, LLC (github.com/bryanthaboi/gen1recomp)", for_ = "the Pokemon Gen 1 Recompilation Project, whose Crystal/Emerald/Black-White extraction and Emerald animation code the styles use" },
+  },
+  compat = { engine = "0.0.0-dev || >=0.1.69 <3.0.0", modApi = 2 },
+}

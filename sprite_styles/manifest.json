@@ -1,0 +1,61 @@
+{
+  "id": "sprite_styles",
+  "name": "Sprite Styles",
+  "version": "3.3.0",
+  "api": 2,
+  "entry": "main.lua",
+  "profile": "content",
+  "game_version": "0.0.0-dev || >=0.1.69 <3.0.0",
+  "category": "GRAPHICS",
+  "priority": 100,
+  "affects_link": false,
+  "dependencies": [],
+  "optional_dependencies": [
+    "sprite_styles_gen4"
+  ],
+  "conflicts": [],
+  "incompatible": [],
+  "games": [
+    "gen1",
+    "gen2",
+    "gen3"
+  ],
+  "experimental": false,
+  "description": "Pick which generation's Pokemon and trainer sprites to use (Gen 1 Red/Blue or Yellow, Gen 2 Crystal, Gen 3 FRLG/Emerald, Gen 4 Platinum, Gen 5 Black/White, animated like the originals), plus 16:9 battle backgrounds and transitions for every game. Pokemon and trainer sprites come from your own imported games; none are included.",
+  "permissions": [
+    "engine_internals"
+  ],
+  "optional_assets": [
+    {
+      "importer": "gen5_bw",
+      "pack": "battle_sprites",
+      "version": ">=1.0.0"
+    }
+  ],
+  "optional_imports": [
+    {
+      "id": "platinum",
+      "name": "Pokemon Platinum (NDS)",
+      "description": "Your own Pokemon Platinum cartridge dump (.nds, any region). Unlocks the GEN 4 PLATINUM sprite and trainer styles and battle backgrounds.",
+      "file": "platinum.nds",
+      "verify": "mod",
+      "extensions": [
+        ".nds"
+      ],
+      "max_size": 268435456,
+      "required": false
+    },
+    {
+      "id": "blackwhite",
+      "name": "Pokemon Black or White (NDS)",
+      "description": "Your own Pokemon Black or White cartridge dump (.nds). Unlocks the GEN 5 BLACK/WHITE trainer style.",
+      "file": "blackwhite.nds",
+      "verify": "mod",
+      "extensions": [
+        ".nds"
+      ],
+      "max_size": 268435456,
+      "required": false
+    }
+  ]
+}
