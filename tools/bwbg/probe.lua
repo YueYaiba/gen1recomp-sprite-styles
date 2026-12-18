@@ -41,7 +41,7 @@ for _, nm in ipairs({ "a010", "a012", "a013" }) do
 end
 
 -- textures: a/0/1/4 NSBTX members, indexed by texture name
-local btx = N.narc(readFile(inDir .. "/a014.bin"))
+local btx = { count = 0, member = function() end }
 local texSets = {}
 say("== a014 NARC %d members", btx.count)
 for i = 0, btx.count - 1 do
@@ -117,7 +117,22 @@ for i = 0, narc.count - 1 do
           end
         end
         say("     %d triangles, world box %.2f %.2f %.2f .. %.2f %.2f %.2f", #tris, x0, y0, z0, x1, y1, z1)
-        if #tris > 0 then
+        local per = {}
+        for _, t in ipairs(tris) do
+          local k = t.mat and t.mat.name or "?"
+          local b = per[k] or { n = 0, 1e9, 1e9, 1e9, -1e9, -1e9, -1e9, u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9 }
+          per[k] = b
+          b.n = b.n + 1
+          for q = 1, 3 do
+            local v = t[q]
+            for d = 1, 3 do b[d] = math.min(b[d], v[d]); b[d + 3] = math.max(b[d + 3], v[d]) end
+            b.u0, b.u1, b.v0, b.v1 = math.min(b.u0, v[4]), math.max(b.u1, v[4]), math.min(b.v0, v[5]), math.max(b.v1, v[5])
+          end
+        end
+        for k, b in pairs(per) do
+          say("       %-20s %3d tris box %.1f %.1f %.1f .. %.1f %.1f %.1f  uv %.0f..%.0f %.0f..%.0f", k, b.n, b[1], b[2], b[3], b[4], b[5], b[6], b.u0, b.u1, b.v0, b.v1)
+        end
+        if #tris > 0 and os.getenv("PROBE_PNG") then
           local cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
           local R = math.max(x1 - x0, y1 - y0, z1 - z0) / 2 + 1e-3
           local cache = {}

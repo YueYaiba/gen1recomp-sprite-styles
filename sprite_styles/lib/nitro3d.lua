@@ -422,9 +422,10 @@ local function runDL(s, dl, size, ctx, emit)
   local tu, tv = 0, 0
   local prim, verts = 0, {}
   local function vertex()
-    local wx, wy, wz = xform(mtx, vx, vy, vz)
+    -- the converter stored positions divided by posScale (model space)
     local sc = ctx.posScale
-    verts[#verts + 1] = { wx * sc, wy * sc, wz * sc, tu, tv, cr, cg, cb }
+    local wx, wy, wz = xform(mtx, vx * sc, vy * sc, vz * sc)
+    verts[#verts + 1] = { wx, wy, wz, tu, tv, cr, cg, cb }
     local n = #verts
     if prim == 0 and n == 3 then
       emit(verts[1], verts[2], verts[3]); verts = {}
