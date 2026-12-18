@@ -369,6 +369,16 @@ local function parseModel(s, o, name)
   return model
 end
 
+-- NSBTX (BTX0): a texture file on its own -> tex (as bmd.tex), its string
+function N.parseBTX(s)
+  assert(s:sub(1, 4) == "BTX0", "not an NSBTX")
+  local b = 1 + u32(s, 17)
+  assert(s:sub(b, b + 3) == "TEX0", "no TEX0")
+  local tex = parseTex0(s, b)
+  tex.s = s
+  return tex
+end
+
 function N.parseBMD(s)
   assert(s:sub(1, 4) == "BMD0", "not an NSBMD")
   local nblocks = u16(s, 15)
@@ -382,6 +392,7 @@ function N.parseBMD(s)
       end
     elseif stamp == "TEX0" then
       out.tex = parseTex0(s, b)
+      out.tex.s = s
     end
   end
   out.s = s
@@ -582,14 +593,16 @@ function N.triangles(bmd, model, nodeMatrices)
   return tris
 end
 
--- texture of a material, decoded once per model file
-function N.materialTexture(bmd, mat, cache)
-  if not (mat and mat.texName and bmd.tex) then return nil end
+-- texture of a material, decoded once per cache; `tex` is the model's own
+-- TEX0 or a separate NSBTX (N.parseBTX)
+function N.materialTexture(bmd, mat, cache, tex)
+  tex = tex or bmd.tex
+  if not (mat and mat.texName and tex) then return nil end
   local key = mat.texName .. "/" .. tostring(mat.palName)
   if cache[key] ~= nil then return cache[key] or nil end
-  local item = bmd.tex.byName[mat.texName]
-  local pal = mat.palName and bmd.tex.palByName[mat.palName]
-  local t = item and decodeTexture(bmd.s, item, pal) or false
+  local item = tex.byName[mat.texName]
+  local pal = mat.palName and tex.palByName[mat.palName]
+  local t = item and decodeTexture(tex.s or bmd.s, item, pal) or false
   cache[key] = t
   return t or nil
 end

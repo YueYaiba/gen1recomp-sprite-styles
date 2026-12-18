@@ -32,12 +32,45 @@ for _, nm in ipairs({ "a010", "a012", "a013" }) do
     for i = 0, nar.count - 1 do
       local m = nar.member(i)
       say("-- member %d size %d", i, #m)
-      say("%s", hex(m, nm == "a012" and 2048 or 4096))
+      say("%s", hex(m, 1024))
     end
   else
     say("== %s raw %d bytes", nm, #s)
-    say("%s", hex(body, 4096))
+    say("%s", hex(body, 1024))
   end
+end
+
+-- textures: a/0/1/4 NSBTX members, indexed by texture name
+local btx = N.narc(readFile(inDir .. "/a014.bin"))
+local texSets = {}
+say("== a014 NARC %d members", btx.count)
+for i = 0, btx.count - 1 do
+  local m = btx.member(i)
+  local ok, t = pcall(N.parseBTX, m)
+  if ok then
+    texSets[i] = t
+    local names = {}
+    for _, it in ipairs(t.textures) do names[#names + 1] = string.format("%s(%dx%d f%d)", it.name, it.w, it.h, it.format) end
+    local pn = {}
+    for _, pl in ipairs(t.palettes) do pn[#pn + 1] = pl.name end
+    say("-- btx %d size %d tex %s | pal %s", i, #m, table.concat(names, " "), table.concat(pn, " "))
+  else
+    say("-- btx %d size %d magic %s ERROR %s", i, #m, m:sub(1, 4):gsub("%c", "."), tostring(t))
+  end
+end
+local function findTex(model)
+  local need = {}
+  for _, mt in pairs(model.materials) do if mt.texName then need[mt.texName] = true end end
+  local hits = {}
+  for i = 0, btx.count - 1 do
+    local t = texSets[i]
+    if t then
+      local all = true
+      for nm in pairs(need) do if not t.byName[nm] then all = false; break end end
+      if all then hits[#hits + 1] = i end
+    end
+  end
+  return hits
 end
 
 local narc = N.narc(readFile(inDir .. "/a011.bin"))
@@ -88,7 +121,10 @@ for i = 0, narc.count - 1 do
           local cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
           local R = math.max(x1 - x0, y1 - y0, z1 - z0) / 2 + 1e-3
           local cache = {}
-          local function texOf(mat) return N.materialTexture(bmd, mat, cache) end
+          local hits = findTex(model)
+          say("     texture sets with all its textures: %s", table.concat(hits, " "))
+          local ext = (not bmd.tex or #bmd.tex.textures == 0) and hits[1] and texSets[hits[1]] or nil
+          local function texOf(mat) return N.materialTexture(bmd, mat, cache, ext) end
           local W, H = 256, 192
           local fb = N.newFrame(W, H, 40, 40, 60)
           N.draw(fb, tris, { eye = { cx, cy + R * 0.6, cz + R * 2.2 }, at = { cx, cy, cz }, fovy = 40,
