@@ -8,7 +8,7 @@
 -- the models; R.png(path, W, H, rgb) writes a PNG.
 package.path = "sprite_styles/lib/?.lua;tools/bwbg/?.lua;" .. package.path
 local N = require("nitro3d")
-local writePNG = require("png")
+local okPNG, writePNG = pcall(require, "png")
 local R = {}
 local models = {}
 
