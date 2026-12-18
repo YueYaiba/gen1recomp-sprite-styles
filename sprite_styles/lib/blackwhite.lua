@@ -198,9 +198,14 @@ return function(mod, helpers)
 
   -- the single-battle view, 256x192 (fitted to Black/White screenshots):
   -- platform centres on the ground at ENEMY / PLAYER
-  B.CAMERA = { eye = { -8, 7, 26 }, at = { 1, 0, -7.5 }, fovy = 22.5, near = 0.5, far = 600 }
-  B.ENEMY = { 6, 0, -8 }
-  B.PLAYER = { -5, 0, 8 }
+  -- Fitted to Black/White single-battle screenshots: a far, narrow camera
+  -- 11 above the ground, 11.25 deg down, 15.5 deg field of view, standing
+  -- in the scenery where bg08's mountains and bg10's dunes line up.  The
+  -- enemy platform comes out centred at (188, 88), 129 x 24 px, the
+  -- player's at (104, 172), 208 x 62 px (top edge y 141), as in the game.
+  B.CAMERA = { eye = { -2.5, 11, 25 }, at = { 5.952, 7.022, 6.874 }, fovy = 15.5, near = 1, far = 600 }
+  B.ENEMY = { 26.497, 0, -25.330 }
+  B.PLAYER = { 11.207, 0, -7.339 }
 
   local function sceneArchive()
     local r = open()
@@ -224,6 +229,13 @@ return function(mod, helpers)
     end
     r.scenes = { narc = narc, byName = byName }
     return r.scenes
+  end
+
+  -- tests: use a prepared { byName = { [model name] = { bmd = ... } } }
+  function B._setSceneArchive(a)
+    local r = open() or {}
+    rom = r
+    r.scenes = a
   end
 
   function B.hasScene(name)
@@ -278,7 +290,38 @@ return function(mod, helpers)
   --     w, h, enemy = {x, y}, player = {x, y} (platform centres) }
   -- The canvas is the 256x192 view with `margin` = {left, top, right,
   -- bottom} pixels more on each side.
-  function B.battleScene(bg, stage, margin)
+  -- the player platform's width on screen at ground point (x, z)
+  local function widthAt(cam, x, z)
+    local x0, x1 = math.huge, -math.huge
+    for k = 0, 31 do
+      local a = k / 32 * 2 * math.pi
+      local sx = N.project(cam, 256, 192, x + 5.33 * math.cos(a), 0.25, z + 5.33 * math.sin(a))
+      if not sx then return math.huge end
+      x0, x1 = math.min(x0, sx), math.max(x1, sx)
+    end
+    return x1 - x0
+  end
+
+  -- a ground spot on the view's centre line where the platform comes out
+  -- `width` pixels wide (opts.playerWidth), else B.PLAYER
+  local function playerSpot(cam, width)
+    if not width then return B.PLAYER end
+    local ex, ez = cam.eye[1], cam.eye[3]
+    local fx, fz = cam.at[1] - ex, cam.at[3] - ez
+    local l = math.sqrt(fx * fx + fz * fz)
+    fx, fz = fx / l, fz / l
+    local function spot(d) return ex + fx * d, ez + fz * d end
+    local lo, hi = 1, 400
+    for _ = 1, 40 do
+      local mid = (lo + hi) / 2
+      local x, z = spot(mid)
+      if widthAt(cam, x, z) > width then lo = mid else hi = mid end
+    end
+    local x, z = spot((lo + hi) / 2)
+    return { x, 0, z }
+  end
+
+  function B.battleScene(bg, stage, margin, opts)
     local a = sceneArchive()
     if not a then return nil end
     local season = B.season()
@@ -293,16 +336,18 @@ return function(mod, helpers)
     local ok, scene = pcall(function()
       local scenery = toImage(render(bgEntry, W, H, ox, oy, cam), true)
       local enemyLayer, playerLayer
+      local player = B.PLAYER
       if stEntry then
         enemyLayer = toImage(render(stEntry, W, H, ox, oy, cam, B.ENEMY), false)
-        playerLayer = toImage(render(stEntry, W, H, ox, oy, cam, B.PLAYER), false)
+        player = playerSpot(cam, opts and opts.playerWidth)
+        playerLayer = toImage(render(stEntry, W, H, ox, oy, cam, player), false)
       end
       local function at(p)
         local x, y = N.project(cam, 256, 192, p[1], p[2], p[3])
         return { math.floor(x + ox + 0.5), math.floor(y + oy + 0.5) }
       end
       return { data = scenery, w = W, h = H, enemyLayer = enemyLayer, playerLayer = playerLayer,
-               enemy = at(B.ENEMY), player = at(B.PLAYER), source = "blackwhite" }
+               enemy = at(B.ENEMY), player = at(player), source = "blackwhite" }
     end)
     if not ok then
       warnOnce("scene" .. bg, "Sprite Styles: a Black/White battle background (%s) did not render (%s).", bg, tostring(scene))

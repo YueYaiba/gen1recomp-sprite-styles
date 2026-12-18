@@ -91,6 +91,11 @@ HUD and text box moved off-screen (Kanto Gear) it fills the whole field. **BATTL
   time of day of your clock (day, evening, night); one scene serves several
   areas (one for every gym, one for each Elite Four room). Platinum's
   platforms are separate sprites and aren't drawn.
+- **GEN 5 BLACK/WHITE**: the 3D battle scenes of your Black/White dump (the
+  same optional import as the GEN 5 trainers), rendered once per scene from
+  the game's own models with the single-battle camera, with each platform
+  placed under its Pokémon. The seasonal routes follow the month like the
+  game (spring, summer, autumn, winter).
 
 Every set covers every battle type in both Ruby/Sapphire/Emerald (23) and
 FireRed/LeafGreen (20); where a set has no dedicated scene, one scene is

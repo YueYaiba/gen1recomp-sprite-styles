@@ -1,7 +1,7 @@
 {
   "id": "sprite_styles",
   "name": "Sprite Styles",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "api": 2,
   "entry": "main.lua",
   "profile": "content",
@@ -48,7 +48,7 @@
     {
       "id": "blackwhite",
       "name": "Pokemon Black or White (NDS)",
-      "description": "Your own Pokemon Black or White cartridge dump (.nds). Unlocks the GEN 5 BLACK/WHITE trainer style.",
+      "description": "Your own Pokemon Black or White cartridge dump (.nds). Unlocks the GEN 5 BLACK/WHITE trainer style and battle backgrounds.",
       "file": "blackwhite.nds",
       "verify": "mod",
       "extensions": [

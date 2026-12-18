@@ -104,12 +104,14 @@ return function(mod, helpers)
 
   -- name: "<bg>" or "<bg>/<stage>" (batt_bg / batt_stage numbers, e.g.
   -- "02" or "06/22"); seasonal variants follow the month
-  local function gen5Scene(name)
+  local function gen5Scene(name, target)
     local B = Sources and Sources.blackwhite
     if not (B and B.battleScene) then return nil end
     local bg, stage = tostring(name):match("^(%w+)/(%w+)$")
     if not bg then bg = tostring(name) end
-    return B.battleScene(bg, stage)
+    -- the DS player platform is far bigger than the Game Boy / GBA
+    -- frames have room for: drawn farther back, at the target's size
+    return B.battleScene(bg, stage, nil, { playerWidth = target and target.playerWidth })
   end
 
   local function pingPong(n, length)
@@ -172,8 +174,8 @@ return function(mod, helpers)
   -- Target layouts: frame size, the opponent's position in the frame, and
   -- the wide picture's size with the frame's place in it.
   local TARGETS = {
-    gba = { w = 240, h = 160, enemy = { 176, 72 }, player = { 64, 104 }, wideW = 352, wideH = 200, wideX = 56, wideY = 20 },
-    gb = { w = 160, h = 144, enemy = { 124, 56 }, player = { 40, 100 }, wideW = 288, wideH = 168, wideX = 64, wideY = 12 },
+    gba = { w = 240, h = 160, enemy = { 176, 72 }, player = { 64, 104 }, playerWidth = 150, wideW = 352, wideH = 200, wideX = 56, wideY = 20 },
+    gb = { w = 160, h = 144, enemy = { 124, 56 }, player = { 40, 100 }, playerWidth = 112, wideW = 288, wideH = 168, wideX = 64, wideY = 12 },
   }
 
   local cache = {}
@@ -192,7 +194,7 @@ return function(mod, helpers)
     local okS, scene = pcall(function()
       if pack == "gen3" then return gen3Scene(name) end
       if pack == "gen4" then return gen4Scene(name) end
-      if pack == "gen5" then return gen5Scene(name) end
+      if pack == "gen5" then return gen5Scene(name, t) end
     end)
     if not (t and okS and scene) then
       if not okS then info("Sprite Styles: %s background %s failed (%s)", pack, tostring(name), tostring(scene)) end

@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.4.0
+- New BATTLE BACKGROUNDS set: GEN 5 BLACK/WHITE. The 3D battle scenes of your Black/White dump (the optional import added in 3.3.0) are rendered by the mod from the game's own models and textures, with the game's single-battle camera, mapped to every area in every game and wide enough for the 16:9 bars. Each platform is drawn on its own, under the spot where the game stands that Pokemon. Seasonal scenes follow the month like Black/White.
+
 ## 3.3.0
 - No trainer art ships with the mod any more: trainer sprites are read from your own games, like the Pokemon sprites (Red/Blue/Yellow, Crystal/Gold/Silver, FireRed/LeafGreen/Emerald/Ruby/Sapphire imports, your Platinum dump, and a new optional Black/White dump import).
 - New TRAINER STYLE option (replaces TRAINER SPRITES): SAME AS SPRITE STYLE, OFF, or any generation on its own. Trainers a game has no sprite for keep the game's own art.
