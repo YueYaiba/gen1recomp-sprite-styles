@@ -130,6 +130,30 @@ return function(mod, helpers)
 
   function B.available() return open() ~= nil end
 
+  -- Black/White's trainer NCGRs carry a stale header: file and RAHC sizes of
+  -- a 256-tile sheet (0x2030 / 0x2020) over 100 tiles of data, which
+  -- Gen1Recomp's bounds-checked reader rejects.  Clamp the file size and the
+  -- last section to the bytes actually there.
+  local function le32(n)
+    return string.char(n % 256, math.floor(n / 256) % 256, math.floor(n / 65536) % 256, math.floor(n / 16777216) % 256)
+  end
+  local function fixNitroSizes(data)
+    if type(data) ~= "string" or #data < 0x18 then return data end
+    local total = #data
+    if u32(data, 9) > total then data = data:sub(1, 8) .. le32(total) .. data:sub(13) end
+    local offset = 0x10
+    while offset + 8 <= total do
+      local size = u32(data, offset + 5)
+      if size < 8 then break end
+      if offset + size > total then
+        size = total - offset
+        data = data:sub(1, offset + 4) .. le32(size) .. data:sub(offset + 9)
+      end
+      offset = offset + size
+    end
+    return data
+  end
+
   -- Static front pic of trainer sprite group `group`, as ImageData: cell 0
   -- of the NCER (member 2) drawn from the 80x80 NCGR (member 0), 1D-mapped
   -- with a 64-byte step, in the NCLR's colours (member 7, index 0 clear).
@@ -139,7 +163,7 @@ return function(mod, helpers)
     local base = group * 8
     local ok, image = pcall(function()
       local function member(k) return Lz.decode(r.trainers.member(base + k)) end
-      local graphics = Graphics.parseGraphics(member(0))
+      local graphics = Graphics.parseGraphics(fixNitroSizes(member(0)))
       local cells = Cells.parse(member(2))
       local pal = Graphics.parsePalette(member(7))
       local cell = assert(cells.cells[1], "no cell")

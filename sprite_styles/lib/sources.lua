@@ -659,6 +659,36 @@ return function(mod, helpers)
     return data
   end
 
+  -- Crystal's importer writes trainer pics opaque (white backdrop); Gen 1's
+  -- are already matted.  Clear the white connected to the edges, the way
+  -- Gen1Recomp's ImageWriter.matteColor0 does for its own pics, so white
+  -- inside the outline (eyes, shirts) stays.
+  local function matteWhite(data)
+    local w, h = data:getDimensions()
+    local seen, qx, qy, head = {}, {}, {}, 1
+    local function add(x, y)
+      local key = y * w + x
+      if seen[key] then return end
+      local r, g, b, a = data:getPixel(x, y)
+      if a > 0 and r > 0.95 and g > 0.95 and b > 0.95 then
+        seen[key] = true
+        qx[#qx + 1], qy[#qy + 1] = x, y
+      end
+    end
+    for x = 0, w - 1 do add(x, 0); add(x, h - 1) end
+    for y = 0, h - 1 do add(0, y); add(w - 1, y) end
+    while head <= #qx do
+      local x, y = qx[head], qy[head]
+      head = head + 1
+      data:setPixel(x, y, 1, 1, 1, 0)
+      if x > 0 then add(x - 1, y) end
+      if x + 1 < w then add(x + 1, y) end
+      if y > 0 then add(x, y - 1) end
+      if y + 1 < h then add(x, y + 1) end
+    end
+    return data
+  end
+
   -- Red/Blue/Yellow: four greys, coloured with PAL_MEWMON like the game's own
   -- battle intro (Gen1Recomp's BattleState.trainerPalette fallback)
   local function trainerGen1(style, base)
@@ -667,7 +697,7 @@ return function(mod, helpers)
     if not cat then return nil end
     local data = gen2Pixels(cat, "assets/generated/battle/trainers/" .. name .. ".png")
     if not data then return nil end
-    return recolour(data, gen1Ramp(cat, "MEWMON"))
+    return recolour(matteWhite(data), gen1Ramp(cat, "MEWMON"))
   end
 
   -- Gold/Silver/Crystal: greys plus the class's two TrainerPalettes colours
@@ -677,6 +707,7 @@ return function(mod, helpers)
     if not cat then return nil end
     local data = gen2Pixels(cat, "assets/generated/battle/trainers/" .. class:lower() .. ".png")
     if not data then return nil end
+    matteWhite(data)
     if cat.trainerPalettes == nil then
       local okP, pals = pcall(function() return cat.view.content.palettes:get("trainers") end)
       cat.trainerPalettes = okP and type(pals) == "table" and pals or false
