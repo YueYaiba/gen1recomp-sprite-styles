@@ -106,6 +106,9 @@ mod.options:define({
   { key = "animpause", label = "ANIMATION PAUSE", type = "choice", default = "medium",
     choices = { { "NONE", "none" }, { "SHORT", "short" }, { "MEDIUM", "medium" }, { "LONG", "long" } },
     description = "Gen 2, 3 and 4 styles: rest on the first frame between animations (those games played them once, on entry). Gen 5 loops like Black/White." },
+  { key = "shrink", label = "SHRUNK SPRITES", type = "choice", default = "sharp",
+    choices = { { "SHARP", "sharp" }, { "SMOOTH", "smooth" } },
+    description = "Sprites bigger than the game's picture box (Gen 4/5 trainers and large Pokemon in older games) are shrunk to fit. SHARP keeps whole source pixels, so outlines, eyes and faces stay crisp; SMOOTH blends them (softer, but blurrier faces)." },
   { key = "trainerstyle", label = "TRAINER STYLE", type = "choice", default = "match",
     choices = {
       { "SAME AS SPRITE STYLE", "match" },
@@ -270,13 +273,19 @@ end
 --   species: the style's feet go on that row and its centre on that
 --   column, so the game's per-species placement puts it where the original
 --   stood.  Without one, the art sits on the box's bottom-centre.
+-- SHRUNK SPRITES: "sharp" (whole pixels) or "smooth" (blended)
+local function shrinkMode()
+  return option("shrink", "sharp") == "smooth" and "smooth" or "sharp"
+end
+
 local function canvasFor(dex, side, shiny, boxW, boxH, anchor)
   if not (graphics and graphics.newCanvas) then return nil end
   local style = pokemonStyle()
   if not style then return nil end
   local rec = record(style, dex, side, shiny)
   if not rec then return nil end
-  local key = rec.key .. "@" .. boxW .. "x" .. boxH
+  local mode = shrinkMode()
+  local key = rec.key .. "@" .. boxW .. "x" .. boxH .. "@" .. mode
   if anchor then key = key .. "@" .. anchor[1] .. ":" .. anchor[2] end
   local slot = canvases[key]
   if not slot then
@@ -296,11 +305,12 @@ local function canvasFor(dex, side, shiny, boxW, boxH, anchor)
     -- upscaling stays in whole steps so pixels stay square
     local scale = math.min(rec.pixelScale or 1, boxW / b[3], feet / b[4])
     if scale > 1 then scale = math.floor(scale) end
-    rec.image:setFilter(scale < 1 and "linear" or "nearest", "nearest")
+    rec.image:setFilter((scale < 1 and mode == "smooth") and "linear" or "nearest", "nearest")
     local w = b[3] * scale
     local x = anchor and (anchor[2] - w / 2) or (boxW - w) / 2
     x = math.floor(math.max(0, math.min(boxW - w, x)) + 0.5)
     local y = feet - b[4] * scale
+    if mode ~= "smooth" then y = math.floor(y + 0.5) end
     graphics.push("all")
     graphics.setCanvas(slot.canvas)
     graphics.origin()
@@ -402,7 +412,7 @@ end
 
 -- crop to the visible pixels, scale down to fit the box (area average) and
 -- stand on the box's bottom centre, like the game's own trainer pics
-local function fit(src, box)
+local function fit(src, box, mode)
   local w, h = src:getDimensions()
   local x0, y0, x1, y1 = w, h, -1, -1
   for y = 0, h - 1 do
@@ -424,6 +434,18 @@ local function fit(src, box)
   local ox, oy = math.floor((box - ow) / 2), box - oh
   if scale == 1 then
     out:paste(src, ox, oy, x0, y0, cw, ch)
+    return out
+  end
+  if mode ~= "smooth" then
+    -- whole source pixels, sampled at each target pixel's centre
+    for ty = 0, oh - 1 do
+      local sy = math.min(y1, y0 + math.floor((ty + 0.5) / scale))
+      for tx = 0, ow - 1 do
+        local sx = math.min(x1, x0 + math.floor((tx + 0.5) / scale))
+        local r, g, b, a = src:getPixel(sx, sy)
+        if a > 0 then out:setPixel(ox + tx, oy + ty, r, g, b, 1) end
+      end
+    end
     return out
   end
   for ty = 0, oh - 1 do
@@ -449,11 +471,12 @@ end
 
 local fitted = {}  -- style:base -> ImageData in the game's box, or false
 local function fittedData(style, base)
-  local key = style .. ":" .. base
+  local mode = shrinkMode()
+  local key = style .. ":" .. base .. ":" .. mode
   local hit = fitted[key]
   if hit == nil then
     local src = Sources.trainerData(style, base)
-    local ok, data = pcall(function() return src and fit(src, BOX) end)
+    local ok, data = pcall(function() return src and fit(src, BOX, mode) end)
     hit = ok and data or false
     fitted[key] = hit
   end
@@ -491,7 +514,7 @@ local trainerImages = {}  -- style:base -> love Image
 local function trainerImage(who)
   local style, base = trainerPick(who)
   if not style then return nil end
-  local key = style .. ":" .. base
+  local key = style .. ":" .. base .. ":" .. shrinkMode()
   local img = trainerImages[key]
   if not img then
     img = love.graphics.newImage(fittedData(style, base))
@@ -762,7 +785,7 @@ elseif generation == 2 then
           if classId then return trainerPick({ id = classId }) end
         end)
         if okP and style and okAssets and type(Assets.compose) == "function" then
-          local path = "sprite_styles/trainers/" .. style .. "/" .. base .. ".png"
+          local path = "sprite_styles/trainers/" .. style .. "/" .. base .. "_" .. shrinkMode() .. ".png"
           if not composedPaths[path] then
             local data = fittedData(style, base)
             Assets.compose(path, function() return data:clone() end)
@@ -891,9 +914,8 @@ elseif generation == 3 then
         local image, style, base = nil, nil, nil
         if who then image, style, base = trainerImage(who) end
         if not image then return nil end
-        local key = style .. ":" .. base
-        entries[key] = entries[key] or { image = image, w = 64, h = 64 }
-        return entries[key]
+        entries[image] = entries[image] or { image = image, w = 64, h = 64 }
+        return entries[image]
       end)
     end
     -- battle backgrounds: one image per terrain key, independent of style

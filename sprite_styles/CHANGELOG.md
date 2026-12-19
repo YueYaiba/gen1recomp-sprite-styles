@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.6
+- Sharper shrunk sprites: trainers and Pokemon bigger than the game's picture box (Gen 4/5 trainers such as the Lass, big Gen 4/5 Pokemon) were shrunk by blending pixels, which blurred faces and outlines. They now keep whole source pixels, so eyes, faces and outlines stay crisp.
+- New SHRUNK SPRITES option: SHARP (default, the above) or SMOOTH (the old blended look).
+
 ## 3.4.5
 - GEN 5 trainers never appeared (every game kept its own trainers): Black/White's trainer pictures have a stale size in their header that the game's decoder rejected. All 95 Black/White trainer sprites now load.
 - GEN 2 trainers (and GEN 1) no longer show a white square behind them in other games: the white backdrop around the trainer is now transparent, while white inside the drawing (eyes, clothes) stays.
