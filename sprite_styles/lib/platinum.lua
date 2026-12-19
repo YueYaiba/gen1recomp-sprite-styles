@@ -656,7 +656,10 @@ return function(mod, helpers)
     if not (obj and t) then return nil end
     local ok, img, x0, y0 = pcall(function()
       local colors = paletteAll(obj.member(t[1] + (time or 0))) or paletteAll(obj.member(t[1]))
-      local chars = charData(obj.member(t[2] + (side == "enemy" and 1 or 0)))
+      -- grass is listed first, with the shared cell/anim members between
+      -- its player (127) and enemy (130) pictures
+      local enemyMember = terrain == "grass" and 130 or t[2] + 1
+      local chars = charData(obj.member(side == "enemy" and enemyMember or t[2]))
       local cells, step = cellData(obj.member(side == "enemy" and 131 or 128))
       assert(colors and chars and cells and cells[1], "platform data")
       local oams = cells[1].oams

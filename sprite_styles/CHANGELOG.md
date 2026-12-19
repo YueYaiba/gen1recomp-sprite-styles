@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.4.2
+- GEN 4 PLATINUM: the opponent's platform was missing on grass scenes (the wrong picture was read); fixed.
+
 ## 3.4.1
 - GEN 4 PLATINUM backgrounds now have their platforms: Platinum's own terrain sprites for each scene (grass, water, path, rocks, snow, indoors, caves, each Elite Four room, Distortion World, Battle Tower), in the time of day of your clock, under each Pokemon.
 - New GEN 5 SEASON option (default SPRING). 3.4.0 followed Black/White's month cycle, which made December winter: the routes and tall grass came out white/grey. FOLLOW THE MONTH keeps that behaviour.
