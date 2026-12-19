@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.4.3
+- GEN 5 BLACK/WHITE: tall grass uses Black/White's grass-tuft platform and long grass / forests its dark-grass one, on the green route scene (no more grey ground).
+- GEN 5 BLACK/WHITE: Pokemon line up with the platform's raised top instead of the ground under it (1-2 px).
+
+## 3.4.2
+- GEN 4 PLATINUM: the opponent's platform was missing on grass scenes (the wrong picture was read); fixed.
+
+## 3.4.1
+- GEN 4 PLATINUM backgrounds now have their platforms: Platinum's own terrain sprites for each scene (grass, water, path, rocks, snow, indoors, caves, each Elite Four room, Distortion World, Battle Tower), in the time of day of your clock, under each Pokemon.
+- New GEN 5 SEASON option (default SPRING). 3.4.0 followed Black/White's month cycle, which made December winter: the routes and tall grass came out white/grey. FOLLOW THE MONTH keeps that behaviour.
+
+## 3.4.0
+- New BATTLE BACKGROUNDS set: GEN 5 BLACK/WHITE. The 3D battle scenes of your Black/White dump (the optional import added in 3.3.0) are rendered by the mod from the game's own models and textures, with the game's single-battle camera, mapped to every area in every game and wide enough for the 16:9 bars. Each platform is drawn on its own, under the spot where the game stands that Pokemon. Seasonal scenes follow the month like Black/White.
+
 ## 3.3.0
 - No trainer art ships with the mod any more: trainer sprites are read from your own games, like the Pokemon sprites (Red/Blue/Yellow, Crystal/Gold/Silver, FireRed/LeafGreen/Emerald/Ruby/Sapphire imports, your Platinum dump, and a new optional Black/White dump import).
 - New TRAINER STYLE option (replaces TRAINER SPRITES): SAME AS SPRITE STYLE, OFF, or any generation on its own. Trainers a game has no sprite for keep the game's own art.

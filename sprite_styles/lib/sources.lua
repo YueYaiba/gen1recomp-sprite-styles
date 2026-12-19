@@ -642,7 +642,7 @@ return function(mod, helpers)
 
   local makeBW = helpers.loadData and helpers.loadData("lib/blackwhite.lua")
   local BlackWhite = type(makeBW) == "function"
-    and makeBW(mod, { option = option, info = info }) or nil
+    and makeBW(mod, { option = option, info = info, loadData = helpers.loadData }) or nil
   S.blackwhite = BlackWhite
 
   local tsources = type(helpers.trainerSources) == "table" and helpers.trainerSources or {}

@@ -589,6 +589,128 @@ return function(mod, helpers)
     return { w = w, h = h, data = s:sub(c + 20, c + 19 + size) }
   end
 
+  -- ------- platforms ("terrain" sprites, battle/terrain.c)
+  --
+  -- battle/graphic/pl_batt_obj.narc (res/graphics/battle/sprites.order):
+  -- per terrain a day/evening/night NCLR and a player + enemy NCGR, drawn
+  -- with the shared player (128) / enemy (131) NCER.  The sprites end at
+  -- (64, 136) for the player and (192, 88) for the enemy.
+  local TERRAIN = {  -- [name] = { first palette member, player NCGR member }
+    grass = { 1, 127 }, water = { 4, 133 }, path = { 7, 135 }, ice = { 10, 137 },
+    rocky = { 13, 139 }, snow = { 16, 141 }, indoors = { 19, 143 }, sand = { 22, 145 },
+    mud = { 25, 147 }, cave = { 28, 149 }, puddles = { 31, 151 },
+    aaron = { 34, 153 }, bertha = { 37, 155 }, flint = { 40, 157 }, lucian = { 43, 159 },
+    cynthia = { 46, 161 }, distortion = { 49, 163 }, tower = { 52, 165 },
+  }
+  -- background index -> terrain, as the game pairs them
+  P.BG_TERRAIN = { [0] = "grass", "water", "path", "grass", "rocky", "snow", "indoors", "indoors",
+    "indoors", "cave", "cave", "cave", "aaron", "bertha", "flint", "lucian", "cynthia",
+    "distortion", "tower" }
+  P.PLATFORM_AT = { player = { 64, 136 }, enemy = { 192, 88 } }
+
+  -- NCER -> cells { { oams = { {x, y, w, h, tile, hflip, vflip, pal} } } },
+  -- tile step (1D mapping) or nil for 2D
+  local OBJ_W = { [0] = { 8, 16, 32, 64 }, { 16, 32, 32, 64 }, { 8, 8, 16, 32 } }
+  local OBJ_H = { [0] = { 8, 16, 32, 64 }, { 8, 8, 16, 32 }, { 16, 32, 32, 64 } }
+  local function cellData(member)
+    local s = lz10(member or "")
+    if s:sub(1, 4) ~= "RECN" then return nil end
+    local k = 1 + u16(s, 0x0D)
+    if s:sub(k, k + 3) ~= "KBEC" then return nil end
+    local count, attr = u16(s, k + 8), u16(s, k + 10)
+    local tableStart = k + 8 + u32(s, k + 12)
+    local mapping = u32(s, k + 16)
+    local entry = attr == 1 and 16 or 8
+    local oamBase = tableStart + count * entry
+    local cells = {}
+    for i = 0, count - 1 do
+      local e = tableStart + i * entry
+      local n, off = u16(s, e), u32(s, e + 4)
+      local oams = {}
+      for j = 0, n - 1 do
+        local q = oamBase + off + j * 6
+        local a0, a1, a2 = u16(s, q), u16(s, q + 2), u16(s, q + 4)
+        local shape, size = floor(a0 / 16384) % 4, floor(a1 / 16384) % 4
+        local x, y = a1 % 512, a0 % 256
+        if x >= 256 then x = x - 512 end
+        if y >= 128 then y = y - 256 end
+        local affine = floor(a0 / 256) % 2 == 1
+        if shape < 3 and (affine or floor(a0 / 512) % 2 == 0) then
+          oams[#oams + 1] = { x = x, y = y, w = OBJ_W[shape][size + 1], h = OBJ_H[shape][size + 1],
+            tile = a2 % 1024, pal = floor(a2 / 4096),
+            hflip = not affine and floor(a1 / 4096) % 2 == 1, vflip = not affine and floor(a1 / 8192) % 2 == 1 }
+        end
+      end
+      cells[i + 1] = { oams = oams }
+    end
+    return cells, mapping < 4 and 2 ^ mapping or nil
+  end
+
+  -- Platform sprite: (ImageData, x0, y0) with (x0, y0) the picture's
+  -- top-left corner relative to the sprite's position, or nil.
+  --   terrain: P.BG_TERRAIN name; side: "player" | "enemy"; time 0..2
+  function P.platform(terrain, side, time)
+    local r = openRom()
+    local obj = r and lazyNarc(r, "obj", "battle/graphic/pl_batt_obj.narc")
+    local t = TERRAIN[terrain]
+    if not (obj and t) then return nil end
+    local ok, img, x0, y0 = pcall(function()
+      local colors = paletteAll(obj.member(t[1] + (time or 0))) or paletteAll(obj.member(t[1]))
+      -- grass is listed first, with the shared cell/anim members between
+      -- its player (127) and enemy (130) pictures
+      local enemyMember = terrain == "grass" and 130 or t[2] + 1
+      local chars = charData(obj.member(side == "enemy" and enemyMember or t[2]))
+      local cells, step = cellData(obj.member(side == "enemy" and 131 or 128))
+      assert(colors and chars and cells and cells[1], "platform data")
+      local oams = cells[1].oams
+      local ax0, ay0, ax1, ay1 = math.huge, math.huge, -math.huge, -math.huge
+      for _, o in ipairs(oams) do
+        ax0, ay0 = math.min(ax0, o.x), math.min(ay0, o.y)
+        ax1, ay1 = math.max(ax1, o.x + o.w), math.max(ay1, o.y + o.h)
+      end
+      assert(ax1 > ax0 and ay1 > ay0, "empty platform")
+      local out = love.image.newImageData(ax1 - ax0, ay1 - ay0)
+      local bpp, cd = chars.bpp, chars.data
+      local tileBytes = bpp * 8
+      for k = #oams, 1, -1 do
+        local o = oams[k]
+        local across = o.w / 8
+        for py = 0, o.h - 1 do
+          for px = 0, o.w - 1 do
+            local sx = o.hflip and o.w - 1 - px or px
+            local sy = o.vflip and o.h - 1 - py or py
+            local tile
+            if step then
+              tile = o.tile * step + floor(sy / 8) * across + floor(sx / 8)
+            else
+              tile = o.tile + floor(sy / 8) * 32 + floor(sx / 8)
+            end
+            local base = tile * tileBytes
+            local idx
+            if bpp == 4 then
+              local b = byte(cd, base + (sy % 8) * 4 + floor((sx % 8) / 2) + 1) or 0
+              idx = (sx % 2 == 0) and b % 16 or floor(b / 16)
+              if idx ~= 0 then idx = idx + o.pal * 16 end
+            else
+              idx = byte(cd, base + (sy % 8) * 8 + sx % 8 + 1) or 0
+            end
+            local c = idx ~= 0 and (colors[idx] or colors[idx % 16])
+            if c then
+              local cr, cg, cb = byte(c, 1, 3)
+              out:setPixel(o.x - ax0 + px, o.y - ay0 + py, cr / 255, cg / 255, cb / 255, 1)
+            end
+          end
+        end
+      end
+      return out, ax0, ay0
+    end)
+    if not ok then
+      warnOnce("platform", "Sprite Styles: a Platinum platform did not decode (%s).", tostring(img))
+      return nil
+    end
+    return img, x0, y0
+  end
+
   -- Platinum battle background `index` (BACKGROUND_PLAIN = 0 ...) at
   -- time 0 day / 1 evening / 2 night, as a 256x192 ImageData.
   -- pl_batt_bg.narc: tiles member 3 + index, the shared tilemap member 2,

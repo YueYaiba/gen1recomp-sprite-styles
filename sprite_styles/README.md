@@ -89,8 +89,13 @@ HUD and text box moved off-screen (Kanto Gear) it fills the whole field. **BATTL
   Gold/Silver/Crystal (in the Gen 3 games this is their own set).
 - **GEN 4 PLATINUM**: the battle backgrounds of your Platinum dump, in the
   time of day of your clock (day, evening, night); one scene serves several
-  areas (one for every gym, one for each Elite Four room). Platinum's
-  platforms are separate sprites and aren't drawn.
+  areas (one for every gym, one for each Elite Four room), with Platinum's
+  own platforms under each Pokémon.
+- **GEN 5 BLACK/WHITE**: the 3D battle scenes of your Black/White dump (the
+  same optional import as the GEN 5 trainers), rendered once per scene from
+  the game's own models with the single-battle camera, with each platform
+  placed under its Pokémon. **GEN 5 SEASON** picks the season of the routes
+  and tall grass (spring by default, or following the month like the game).
 
 Every set covers every battle type in both Ruby/Sapphire/Emerald (23) and
 FireRed/LeafGreen (20); where a set has no dedicated scene, one scene is

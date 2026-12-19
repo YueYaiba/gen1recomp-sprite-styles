@@ -79,4 +79,31 @@ return {
       lorelei = "12", bruno = "13", agatha = "14", lance = "15", champion = "16",
     },
   },
+  -- Black/White 3D scenes (lib/blackwhite.lua) by batt_bg number; each on
+  -- its own batt_stage platform ("bg/stage" picks another: 22 / 23 are the
+  -- grass tufts of tall and dark grass), seasonal sets follow GEN 5 SEASON:
+  -- 01 field, 02 route (seasons), 03 pale ground + tree line, 04 sandy
+  -- path + trees (seasons), 05 cave, 06 night, 07 mint meadow, 08 dirt +
+  -- mountains, 09 water, 10 desert, 11 beach, 14 fog/stone, 15 glowing
+  -- night sky, 16 overcast, 17 red sky, 18 bright hall, 19 dark hall,
+  -- 20 grey hall, 21 fire
+  gen5 = {
+    rse = {
+      grass = "02/22", long_grass = "02/23", sand = "10", underwater = "09",
+      water = "09", pond = "09", mountain = "08", cave = "05",
+      building = "20", plain = "01",
+      gym = "18", leader = "18",
+      sidney = "19", phoebe = "14", glacia = "16", drake = "17", champion = "21",
+      frontier = "18",
+      magma = "21", groudon = "21", aqua = "09", kyogre = "09",
+      rayquaza = "15",
+    },
+    frlg = {
+      grass = "02/22", long_grass = "02/23", sand = "10", underwater = "09",
+      water = "09", pond = "09", mountain = "08", cave = "05",
+      building = "20", plain = "01",
+      gym = "18", leader = "18", link = "18", indoor_1 = "20", indoor_2 = "18",
+      lorelei = "16", bruno = "17", agatha = "19", lance = "21", champion = "15",
+    },
+  },
 }

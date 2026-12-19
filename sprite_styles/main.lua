@@ -125,8 +125,13 @@ mod.options:define({
       { "ESSENTIALS DS", "essentials" },
       { "GEN 3 FRLG/EMERALD", "gen3" },
       { "GEN 4 PLATINUM", "gen4" },
+      { "GEN 5 BLACK/WHITE", "gen5" },
     },
-    description = "Battle scenes per area in every game, wide enough to fill a 16:9 screen. GEN 3 reads the backgrounds of your FireRed/LeafGreen (else Emerald) import, GEN 4 those of your Platinum dump; in FireRed/LeafGreen/Ruby/Sapphire/Emerald, GEN 3 is the game's own. Applies immediately." },
+    description = "Battle scenes per area in every game, wide enough to fill a 16:9 screen. GEN 3 reads the backgrounds of your FireRed/LeafGreen (else Emerald) import, GEN 4 those of your Platinum dump, GEN 5 renders the 3D scenes of your Black/White dump (seasons follow the month); in FireRed/LeafGreen/Ruby/Sapphire/Emerald, GEN 3 is the game's own. Applies immediately." },
+  { key = "bwseason", label = "GEN 5 SEASON", type = "choice", default = "spring",
+    choices = { { "SPRING", "spring" }, { "SUMMER", "summer" }, { "AUTUMN", "autumn" }, { "WINTER", "winter" },
+      { "FOLLOW THE MONTH", "month" } },
+    description = "Season of the GEN 5 BLACK/WHITE backgrounds that change with the seasons (routes, tall grass). FOLLOW THE MONTH uses Black/White's own cycle (spring in January, May, September; winter in April, August, December)." },
   { key = "transitions", label = "BATTLE TRANSITIONS", type = "toggle", default = true,
     description = "With battle backgrounds on: a full-screen 16:9 transition (swirls, wipes, hexagons...) leads into each battle." },
   { key = "widebars", label = "FILL 16:9 BARS", type = "toggle", default = true,
@@ -138,7 +143,7 @@ mod.options:define({
 -- background set; a saved choice that no longer exists falls back to SHOWDOWN
 local function bgPack()
   local pack = option("bgpack", "showdown")
-  if pack ~= "off" and pack ~= "showdown" and pack ~= "essentials" and pack ~= "gen3" and pack ~= "gen4" then
+  if pack ~= "off" and pack ~= "showdown" and pack ~= "essentials" and pack ~= "gen3" and pack ~= "gen4" and pack ~= "gen5" then
     return "showdown"
   end
   -- the Gen 3 games' own backgrounds are already the GEN 3 set
@@ -147,7 +152,7 @@ local function bgPack()
 end
 
 -- backgrounds read from the player's games (lib/scenes.lua)
-local ROM_PACKS = { gen3 = true, gen4 = true }
+local ROM_PACKS = { gen3 = true, gen4 = true, gen5 = true }
 local makeScenes = loadData("lib/scenes.lua")
 local Scenes = type(makeScenes) == "function" and Sources
   and makeScenes(mod, { info = info, sources = Sources }) or nil
@@ -157,6 +162,7 @@ local sceneImages = {}
 --   "gb" / "gbwide" (Gen 1 / Gen 2 games: 160x144 / 288x168)
 local function packImage(pack, name, variant)
   local key = pack .. "/" .. name .. "/" .. variant
+  if ROM_PACKS[pack] and Scenes and Scenes.variant then key = key .. "/" .. Scenes.variant(pack) end
   local hit = sceneImages[key]
   if hit ~= nil then return hit or nil end
   local ok, img = pcall(function()

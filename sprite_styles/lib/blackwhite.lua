@@ -18,6 +18,7 @@ return function(mod, helpers)
 
   local IMPORT = "blackwhite"
   local TRAINERS = "a/0/7/2"
+  local SCENES = "a/0/1/1"
 
   local warned = {}
   local function warnOnce(key, fmt, ...)
@@ -122,7 +123,7 @@ return function(mod, helpers)
     local bytes = read(file.start, file.size)
     local okO, archive = pcall(Narc.open, bytes or "")
     if not (bytes and okO and archive) then return fail("the trainer archive could not be opened") end
-    rom = { code = code, trainers = archive }
+    rom = { code = code, trainers = archive, fnt = fnt, fat = fat }
     info("Sprite Styles: Gen 5 trainers from your Black/White dump (%s)", code)
     return rom
   end
@@ -183,6 +184,181 @@ return function(mod, helpers)
       return nil
     end
     return image
+  end
+
+  -- ------- battle backgrounds (3D)
+  --
+  -- /a/0/1/1: NSBMD models with their own textures, found by model name:
+  -- batt_bgNN[a-d] scenery (ground, sky, brushes; a-d = spring, summer,
+  -- autumn, winter), batt_stageNN[a-d] platforms (each also a BCA0 after
+  -- the backgrounds, not needed for a still).  The models are drawn once
+  -- with lib/nitro3d.lua from a camera matched to the single-battle view.
+
+  local N = helpers.loadData and helpers.loadData("lib/nitro3d.lua")
+
+  -- the single-battle view, 256x192 (fitted to Black/White screenshots):
+  -- platform centres on the ground at ENEMY / PLAYER
+  -- Fitted to Black/White single-battle screenshots: a far, narrow camera
+  -- 11 above the ground, 11.25 deg down, 15.5 deg field of view, standing
+  -- in the scenery where bg08's mountains and bg10's dunes line up.  The
+  -- enemy platform comes out centred at (188, 88), 129 x 24 px, the
+  -- player's at (104, 172), 208 x 62 px (top edge y 141), as in the game.
+  B.CAMERA = { eye = { -2.5, 11, 25 }, at = { 5.952, 7.022, 6.874 }, fovy = 15.5, near = 1, far = 600 }
+  B.ENEMY = { 26.497, 0, -25.330 }
+  B.PLAYER = { 11.207, 0, -7.339 }
+
+  local function sceneArchive()
+    local r = open()
+    if not r then return nil end
+    if r.scenes ~= nil then return r.scenes or nil end
+    r.scenes = false
+    if type(N) ~= "table" then return nil end
+    local file = resolve(r.fnt, r.fat, SCENES)
+    if not file or file.size <= 0 or file.size > 32 * 1024 * 1024 then return nil end
+    local bytes = read(file.start, file.size)
+    local ok, narc = pcall(N.narc, bytes or "")
+    if not (bytes and ok and narc) then return nil end
+    -- model name -> member
+    local byName = {}
+    for i = 0, narc.count - 1 do
+      local m = narc.member(i)
+      if m and m:sub(1, 4) == "BMD0" then
+        local okP, bmd = pcall(N.parseBMD, m)
+        if okP and bmd.models[1] then byName[bmd.models[1].name] = { bmd = bmd, member = i } end
+      end
+    end
+    r.scenes = { narc = narc, byName = byName }
+    return r.scenes
+  end
+
+  -- tests: use a prepared { byName = { [model name] = { bmd = ... } } }
+  function B._setSceneArchive(a)
+    local r = open() or {}
+    rom = r
+    r.scenes = a
+  end
+
+  function B.hasScene(name)
+    local a = sceneArchive()
+    return a and a.byName[name] ~= nil or false
+  end
+
+  -- Black/White season by month (the game's cycle: spring Jan/May/Sep,
+  -- summer Feb/Jun/Oct, autumn Mar/Jul/Nov, winter Apr/Aug/Dec)
+  -- (option "bwseason": month / spring / summer / autumn / winter)
+  local SEASONS = { spring = "a", summer = "b", autumn = "c", winter = "d" }
+  function B.season()
+    local pick = helpers.option and helpers.option("bwseason", "spring") or "spring"
+    if SEASONS[pick] then return SEASONS[pick] end
+    local month = tonumber(os.date("%m")) or 1
+    return ({ "a", "b", "c", "d" })[(month - 1) % 4 + 1]
+  end
+
+  local function render(entry, W, H, ox, oy, cam, nodeOffset)
+    local tris = N.triangles(entry.bmd, entry.bmd.models[1])
+    if nodeOffset then
+      for _, t in ipairs(tris) do
+        for k = 1, 3 do
+          local v = t[k]
+          t[k] = { v[1] + nodeOffset[1], v[2] + nodeOffset[2], v[3] + nodeOffset[3], v[4], v[5], v[6], v[7], v[8] }
+        end
+      end
+    end
+    local cache = {}
+    local fb = N.newFrame(W, H)
+    -- the 256x192 camera, with the canvas reaching ox / oy pixels beyond
+    -- the screen's left / top edge: same focal length, shifted centre
+    local c = { eye = cam.eye, at = cam.at, up = cam.up, fovy = cam.fovy, near = cam.near, far = cam.far,
+                window = { W = W, H = H, ox = ox, oy = oy, sw = 256, sh = 192 } }
+    N.draw(fb, tris, c, function(mat) return N.materialTexture(entry.bmd, mat, cache) end)
+    return fb
+  end
+
+  local function toImage(fb, opaque)
+    local out = love.image.newImageData(fb.w, fb.h)
+    local W = fb.w
+    out:mapPixel(function(x, y)
+      local i = y * W + x
+      local a = fb.a[i]
+      if opaque or a > 0 then
+        return math.min(255, fb.r[i]) / 255, math.min(255, fb.g[i]) / 255, math.min(255, fb.b[i]) / 255, 1
+      end
+      return 0, 0, 0, 0
+    end)
+    return out
+  end
+
+  -- Battle scene for background `bg` ("01", "02" ...: seasonal variants
+  -- picked by month) on platforms `stage` (default: the background's own):
+  --   { data = scenery ImageData, enemyLayer, playerLayer (platforms only),
+  --     w, h, enemy = {x, y}, player = {x, y} (platform centres) }
+  -- The canvas is the 256x192 view with `margin` = {left, top, right,
+  -- bottom} pixels more on each side.
+  -- the player platform's width on screen at ground point (x, z)
+  local function widthAt(cam, x, z)
+    local x0, x1 = math.huge, -math.huge
+    for k = 0, 31 do
+      local a = k / 32 * 2 * math.pi
+      local sx = N.project(cam, 256, 192, x + 5.33 * math.cos(a), 0.25, z + 5.33 * math.sin(a))
+      if not sx then return math.huge end
+      x0, x1 = math.min(x0, sx), math.max(x1, sx)
+    end
+    return x1 - x0
+  end
+
+  -- a ground spot on the view's centre line where the platform comes out
+  -- `width` pixels wide (opts.playerWidth), else B.PLAYER
+  local function playerSpot(cam, width)
+    if not width then return B.PLAYER end
+    local ex, ez = cam.eye[1], cam.eye[3]
+    local fx, fz = cam.at[1] - ex, cam.at[3] - ez
+    local l = math.sqrt(fx * fx + fz * fz)
+    fx, fz = fx / l, fz / l
+    local function spot(d) return ex + fx * d, ez + fz * d end
+    local lo, hi = 1, 400
+    for _ = 1, 40 do
+      local mid = (lo + hi) / 2
+      local x, z = spot(mid)
+      if widthAt(cam, x, z) > width then lo = mid else hi = mid end
+    end
+    local x, z = spot((lo + hi) / 2)
+    return { x, 0, z }
+  end
+
+  function B.battleScene(bg, stage, margin, opts)
+    local a = sceneArchive()
+    if not a then return nil end
+    local season = B.season()
+    local bgEntry = a.byName["batt_bg" .. bg .. season] or a.byName["batt_bg" .. bg]
+    stage = stage or bg
+    local stEntry = a.byName["batt_stage" .. stage .. season] or a.byName["batt_stage" .. stage]
+    if not bgEntry then return nil end
+    margin = margin or { 64, 32, 64, 96 }
+    local W, H = 256 + margin[1] + margin[3], 192 + margin[2] + margin[4]
+    local ox, oy = margin[1], margin[2]
+    local cam = B.CAMERA
+    local ok, scene = pcall(function()
+      local scenery = toImage(render(bgEntry, W, H, ox, oy, cam), true)
+      local enemyLayer, playerLayer
+      local player = B.PLAYER
+      if stEntry then
+        enemyLayer = toImage(render(stEntry, W, H, ox, oy, cam, B.ENEMY), false)
+        player = playerSpot(cam, opts and opts.playerWidth)
+        playerLayer = toImage(render(stEntry, W, H, ox, oy, cam, player), false)
+      end
+      local function at(p)
+        -- the platform's top surface (0.18-0.33 above the ground)
+        local x, y = N.project(cam, 256, 192, p[1], p[2] + 0.25, p[3])
+        return { math.floor(x + ox + 0.5), math.floor(y + oy + 0.5) }
+      end
+      return { data = scenery, w = W, h = H, enemyLayer = enemyLayer, playerLayer = playerLayer,
+               enemy = at(B.ENEMY), player = at(player), source = "blackwhite" }
+    end)
+    if not ok then
+      warnOnce("scene" .. bg, "Sprite Styles: a Black/White battle background (%s) did not render (%s).", bg, tostring(scene))
+      return nil
+    end
+    return scene
   end
 
   return B

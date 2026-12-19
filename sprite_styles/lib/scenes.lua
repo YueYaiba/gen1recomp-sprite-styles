@@ -5,6 +5,9 @@
 --         256x256, the 240x112 scene in the top-left corner).
 --   gen4  Platinum battle backgrounds, decoded from the dump (lib/platinum.lua
 --         P.background: 256x192, the scene in the top 144 rows).
+--   gen5  Black/White 3D battle scenes, rendered from the dump
+--         (lib/blackwhite.lua B.battleScene): scenery plus each platform
+--         as its own layer, drawn wider than the DS screen.
 --
 -- Every scene is cut to the frame the game draws (240x160 on Gen 3, 160x144
 -- on Gen 1 / Gen 2) and to the wide picture the 16:9 bars show around it,
@@ -73,7 +76,7 @@ return function(mod, helpers)
     if not bg then bg, enemy, player, v = layers(FRLG, TO_FRLG[key] or key) end
     if bg then
       return { data = bg, w = 240, h = 112, enemy = { 176, 72 }, player = { 64, 104 },
-               enemyLayer = enemy, playerLayer = player, source = v }
+               enemyLayer = enemy, playerLayer = player, mirrorPlayer = true, source = v }
     end
     -- older caches: the flattened picture
     local data
@@ -85,7 +88,28 @@ return function(mod, helpers)
     return { data = data, w = 240, h = 112, enemy = { 176, 72 }, source = v }
   end
 
-  local function gen4Scene(name)
+  -- a platform sprite drawn into a transparent W x H layer with its
+  -- sprite position at (cx, cy), scaled by `scale` around that point
+  local function platformLayer(img, x0, y0, W, H, cx, cy, scale)
+    local layer = love.image.newImageData(W, H)
+    local iw, ih = img:getWidth(), img:getHeight()
+    scale = scale or 1
+    for y = 0, H - 1 do
+      local sy = math.floor((y - cy) / scale) - y0
+      if sy >= 0 and sy < ih then
+        for x = 0, W - 1 do
+          local sx = math.floor((x - cx) / scale) - x0
+          if sx >= 0 and sx < iw then
+            local r, g, b, a = img:getPixel(sx, sy)
+            if a > 0 then layer:setPixel(x, y, r, g, b, a) end
+          end
+        end
+      end
+    end
+    return layer
+  end
+
+  local function gen4Scene(name, target)
     local P = Sources and Sources.platinum
     local index = tonumber(name)
     if not (P and P.background and index) then return nil end
@@ -96,7 +120,35 @@ return function(mod, helpers)
     if not data then return nil end
     -- 256x192: the scene fills the top 160 rows (the text box covers the
     -- bottom 48); the opponent's platform is centred at (192, 88)
-    return { data = data, w = 256, h = 160, enemy = { 192, 88 }, source = "platinum" }
+    local scene = { data = data, w = 256, h = 160, enemy = { 192, 88 }, source = "platinum" }
+    -- the platforms are sprites of their own (battle/terrain.c)
+    local terrain = P.BG_TERRAIN and P.BG_TERRAIN[index]
+    if terrain and P.platform then
+      local at = P.PLATFORM_AT
+      local img, x0, y0 = P.platform(terrain, "enemy", time)
+      if img then scene.enemyLayer = platformLayer(img, x0, y0, 256, 160, at.enemy[1], at.enemy[2]) end
+      img, x0, y0 = P.platform(terrain, "player", time)
+      if img then
+        -- drawn at the target's size, like the GEN 5 set
+        local width = target and target.playerWidth
+        local scale = width and math.min(1, width / img:getWidth()) or 1
+        scene.playerLayer = platformLayer(img, x0, y0, 256, 256, 128, 128, scale)
+        scene.player = { 128, 128 }
+      end
+    end
+    return scene
+  end
+
+  -- name: "<bg>" or "<bg>/<stage>" (batt_bg / batt_stage numbers, e.g.
+  -- "02" or "06/22"); seasonal variants follow the month
+  local function gen5Scene(name, target)
+    local B = Sources and Sources.blackwhite
+    if not (B and B.battleScene) then return nil end
+    local bg, stage = tostring(name):match("^(%w+)/(%w+)$")
+    if not bg then bg = tostring(name) end
+    -- the DS player platform is far bigger than the Game Boy / GBA
+    -- frames have room for: drawn farther back, at the target's size
+    return B.battleScene(bg, stage, nil, { playerWidth = target and target.playerWidth })
   end
 
   local function pingPong(n, length)
@@ -114,6 +166,7 @@ return function(mod, helpers)
     local src, sw, sh = scene.data, scene.w, scene.h
     local out = love.image.newImageData(W, H)
     local el, pl = scene.enemyLayer, scene.playerLayer
+    local plW, plH = pl and pl:getWidth() or 0, pl and pl:getHeight() or 0
     local band = 10
     local bandX0 = math.floor(sw * 0.6)
     local bandW = sw - bandX0
@@ -144,8 +197,8 @@ return function(mod, helpers)
         if pl then
           local qx, qy = x - ox + px0, y - oy + py0
           -- the GBA cut its platform at the text box: mirror the top half down
-          if qy >= sh and qy < 2 * sh - 96 then qy = 2 * sh - 1 - qy end
-          if qx >= 0 and qx < sw and qy >= 0 and qy < sh then
+          if scene.mirrorPlayer and qy >= sh and qy < 2 * sh - 96 then qy = 2 * sh - 1 - qy end
+          if qx >= 0 and qx < plW and qy >= 0 and qy < plH then
             local ar, ag, ab, aa = pl:getPixel(qx, qy)
             if aa > 0 then r, g, b = ar, ag, ab end
           end
@@ -159,16 +212,16 @@ return function(mod, helpers)
   -- Target layouts: frame size, the opponent's position in the frame, and
   -- the wide picture's size with the frame's place in it.
   local TARGETS = {
-    gba = { w = 240, h = 160, enemy = { 176, 72 }, player = { 64, 104 }, wideW = 352, wideH = 200, wideX = 56, wideY = 20 },
-    gb = { w = 160, h = 144, enemy = { 124, 56 }, player = { 40, 100 }, wideW = 288, wideH = 168, wideX = 64, wideY = 12 },
+    gba = { w = 240, h = 160, enemy = { 176, 72 }, player = { 64, 104 }, playerWidth = 150, wideW = 352, wideH = 200, wideX = 56, wideY = 20 },
+    gb = { w = 160, h = 144, enemy = { 124, 56 }, player = { 40, 100 }, playerWidth = 112, wideW = 288, wideH = 168, wideX = 64, wideY = 12 },
   }
 
   local cache = {}
   -- (frame ImageData, wide ImageData) of a ROM background, or nil.
-  --   pack: "gen3" | "gen4"; name: terrain key (gen3) or Platinum index
+  --   pack: "gen3" | "gen4" | "gen5"; name: terrain key (gen3) or Platinum index
   --   target: "gba" (Gen 3 games) | "gb" (Gen 1 / Gen 2 games)
   function X.build(pack, name, target)
-    local key = pack .. ":" .. tostring(name) .. ":" .. target
+    local key = pack .. ":" .. tostring(name) .. ":" .. target .. ":" .. X.variant(pack)
     local hit = cache[key]
     if hit ~= nil then
       if not hit then return nil end
@@ -178,7 +231,8 @@ return function(mod, helpers)
     local t = TARGETS[target]
     local okS, scene = pcall(function()
       if pack == "gen3" then return gen3Scene(name) end
-      if pack == "gen4" then return gen4Scene(name) end
+      if pack == "gen4" then return gen4Scene(name, t) end
+      if pack == "gen5" then return gen5Scene(name, t) end
     end)
     if not (t and okS and scene) then
       if not okS then info("Sprite Styles: %s background %s failed (%s)", pack, tostring(name), tostring(scene)) end
@@ -201,6 +255,13 @@ return function(mod, helpers)
   end
 
   function X.clear() cache = {} end
+
+  -- what else a scene depends on (the GEN 5 season), for callers' caches
+  function X.variant(pack)
+    local B = Sources and Sources.blackwhite
+    if pack == "gen5" and B and B.season then return B.season() end
+    return ""
+  end
 
   return X
 end
