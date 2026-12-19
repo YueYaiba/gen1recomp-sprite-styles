@@ -88,7 +88,7 @@ return {
   -- 20 grey hall, 21 fire
   gen5 = {
     rse = {
-      grass = "02", long_grass = "04", sand = "10", underwater = "09",
+      grass = "02", long_grass = "04/02", sand = "10", underwater = "09",
       water = "09", pond = "09", mountain = "08", cave = "05",
       building = "20", plain = "01",
       gym = "18", leader = "18",
@@ -98,7 +98,7 @@ return {
       rayquaza = "15",
     },
     frlg = {
-      grass = "02", long_grass = "04", sand = "10", underwater = "09",
+      grass = "02", long_grass = "04/02", sand = "10", underwater = "09",
       water = "09", pond = "09", mountain = "08", cave = "05",
       building = "20", plain = "01",
       gym = "18", leader = "18", link = "18", indoor_1 = "20", indoor_2 = "18",

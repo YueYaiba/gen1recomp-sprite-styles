@@ -1,6 +1,7 @@
 # Changelog
 
 ## 3.4.2
+- GEN 5 BLACK/WHITE: forests and long grass now stand on the green route platform instead of the grey one.
 - GEN 4 PLATINUM: the opponent's platform was missing on grass scenes (the wrong picture was read); fixed.
 
 ## 3.4.1
