@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.4.4
+- GEN 5 SEASON in FireRed/LeafGreen/Ruby/Sapphire/Emerald: after changing the season, the game frame kept the scene of the old season while the 16:9 bars showed the new one. Both now follow the option.
+
 ## 3.4.3
 - GEN 5 BLACK/WHITE: tall grass uses Black/White's grass-tuft platform and long grass / forests its dark-grass one, on the green route scene (no more grey ground).
 - GEN 5 BLACK/WHITE: Pokemon line up with the platform's raised top instead of the ground under it (1-2 px).

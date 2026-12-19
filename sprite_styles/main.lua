@@ -983,6 +983,8 @@ elseif generation == 3 then
         end
         local image = packImage(pack, name, "frame")
         name = pack .. "/" .. name
+        -- a GEN 5 SEASON change makes a new picture: a new entry too
+        if ROM_PACKS[pack] and Scenes and Scenes.variant then name = name .. "/" .. Scenes.variant(pack) end
         local entry = bgEntries[name .. "|" .. tostring(key)]
         if entry == nil then
           if image then
