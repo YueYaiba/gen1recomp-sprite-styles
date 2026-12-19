@@ -347,7 +347,8 @@ return function(mod, helpers)
         playerLayer = toImage(render(stEntry, W, H, ox, oy, cam, player), false)
       end
       local function at(p)
-        local x, y = N.project(cam, 256, 192, p[1], p[2], p[3])
+        -- the platform's top surface (0.18-0.33 above the ground)
+        local x, y = N.project(cam, 256, 192, p[1], p[2] + 0.25, p[3])
         return { math.floor(x + ox + 0.5), math.floor(y + oy + 0.5) }
       end
       return { data = scenery, w = W, h = H, enemyLayer = enemyLayer, playerLayer = playerLayer,

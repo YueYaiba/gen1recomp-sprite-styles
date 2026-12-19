@@ -1,7 +1,10 @@
 # Changelog
 
+## 3.4.3
+- GEN 5 BLACK/WHITE: tall grass uses Black/White's grass-tuft platform and long grass / forests its dark-grass one, on the green route scene (no more grey ground).
+- GEN 5 BLACK/WHITE: Pokemon line up with the platform's raised top instead of the ground under it (1-2 px).
+
 ## 3.4.2
-- GEN 5 BLACK/WHITE: forests and long grass now stand on the green route platform instead of the grey one.
 - GEN 4 PLATINUM: the opponent's platform was missing on grass scenes (the wrong picture was read); fixed.
 
 ## 3.4.1
