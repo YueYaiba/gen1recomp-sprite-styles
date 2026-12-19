@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.1
+- GEN 4 PLATINUM backgrounds now have their platforms: Platinum's own terrain sprites for each scene (grass, water, path, rocks, snow, indoors, caves, each Elite Four room, Distortion World, Battle Tower), in the time of day of your clock, under each Pokemon.
+- New GEN 5 SEASON option (default SPRING). 3.4.0 followed Black/White's month cycle, which made December winter: the routes and tall grass came out white/grey. FOLLOW THE MONTH keeps that behaviour.
+
 ## 3.4.0
 - New BATTLE BACKGROUNDS set: GEN 5 BLACK/WHITE. The 3D battle scenes of your Black/White dump (the optional import added in 3.3.0) are rendered by the mod from the game's own models and textures, with the game's single-battle camera, mapped to every area in every game and wide enough for the 16:9 bars. Each platform is drawn on its own, under the spot where the game stands that Pokemon. Seasonal scenes follow the month like Black/White.
 

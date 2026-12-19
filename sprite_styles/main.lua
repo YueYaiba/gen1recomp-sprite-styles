@@ -128,6 +128,10 @@ mod.options:define({
       { "GEN 5 BLACK/WHITE", "gen5" },
     },
     description = "Battle scenes per area in every game, wide enough to fill a 16:9 screen. GEN 3 reads the backgrounds of your FireRed/LeafGreen (else Emerald) import, GEN 4 those of your Platinum dump, GEN 5 renders the 3D scenes of your Black/White dump (seasons follow the month); in FireRed/LeafGreen/Ruby/Sapphire/Emerald, GEN 3 is the game's own. Applies immediately." },
+  { key = "bwseason", label = "GEN 5 SEASON", type = "choice", default = "spring",
+    choices = { { "SPRING", "spring" }, { "SUMMER", "summer" }, { "AUTUMN", "autumn" }, { "WINTER", "winter" },
+      { "FOLLOW THE MONTH", "month" } },
+    description = "Season of the GEN 5 BLACK/WHITE backgrounds that change with the seasons (routes, tall grass). FOLLOW THE MONTH uses Black/White's own cycle (spring in January, May, September; winter in April, August, December)." },
   { key = "transitions", label = "BATTLE TRANSITIONS", type = "toggle", default = true,
     description = "With battle backgrounds on: a full-screen 16:9 transition (swirls, wipes, hexagons...) leads into each battle." },
   { key = "widebars", label = "FILL 16:9 BARS", type = "toggle", default = true,
@@ -158,6 +162,7 @@ local sceneImages = {}
 --   "gb" / "gbwide" (Gen 1 / Gen 2 games: 160x144 / 288x168)
 local function packImage(pack, name, variant)
   local key = pack .. "/" .. name .. "/" .. variant
+  if ROM_PACKS[pack] and Scenes and Scenes.variant then key = key .. "/" .. Scenes.variant(pack) end
   local hit = sceneImages[key]
   if hit ~= nil then return hit or nil end
   local ok, img = pcall(function()

@@ -245,7 +245,11 @@ return function(mod, helpers)
 
   -- Black/White season by month (the game's cycle: spring Jan/May/Sep,
   -- summer Feb/Jun/Oct, autumn Mar/Jul/Nov, winter Apr/Aug/Dec)
+  -- (option "bwseason": month / spring / summer / autumn / winter)
+  local SEASONS = { spring = "a", summer = "b", autumn = "c", winter = "d" }
   function B.season()
+    local pick = helpers.option and helpers.option("bwseason", "spring") or "spring"
+    if SEASONS[pick] then return SEASONS[pick] end
     local month = tonumber(os.date("%m")) or 1
     return ({ "a", "b", "c", "d" })[(month - 1) % 4 + 1]
   end
