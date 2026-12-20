@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.4.7
+- GEN 4 PLATINUM and GEN 5 BLACK/WHITE backgrounds in FireRed/LeafGreen/Ruby/Sapphire/Emerald: your own Pokemon now stands in the middle of its platform. The platform was drawn 8 px left of and 12 px above the spot where the game puts your Pokemon's feet, so it looked off-centre (the opponent's side was already right).
+
 ## 3.4.6
 - Sharper shrunk sprites: trainers and Pokemon bigger than the game's picture box (Gen 4/5 trainers such as the Lass, big Gen 4/5 Pokemon) were shrunk by blending pixels, which blurred faces and outlines. They now keep whole source pixels, so eyes, faces and outlines stay crisp.
 - New SHRUNK SPRITES option: SHARP (default, the above) or SMOOTH (the old blended look).
