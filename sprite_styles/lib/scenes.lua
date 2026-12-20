@@ -75,7 +75,8 @@ return function(mod, helpers)
     if not bg then bg, enemy, player, v = layers(RSE, TO_RSE[key] or key) end
     if not bg then bg, enemy, player, v = layers(FRLG, TO_FRLG[key] or key) end
     if bg then
-      return { data = bg, w = 240, h = 112, enemy = { 176, 72 }, player = { 64, 104 },
+      -- the game's own layers already sit where the game draws them (identity)
+      return { data = bg, w = 240, h = 112, enemy = { 176, 72 }, player = { 72, 116 },
                enemyLayer = enemy, playerLayer = player, mirrorPlayer = true, source = v }
     end
     -- older caches: the flattened picture
@@ -209,10 +210,14 @@ return function(mod, helpers)
     return out
   end
 
-  -- Target layouts: frame size, the opponent's position in the frame, and
-  -- the wide picture's size with the frame's place in it.
+  -- Target layouts: frame size, where the platform centres go in the
+  -- frame, and the wide picture's size with the frame's place in it.
+  -- gba: the platform centres sit under the feet of the game's Pokemon
+  -- (opponent at (176, 72), the player's back pic at (72, 116), from
+  -- pokeemerald's battler coords + MonCoords: every back pic's feet land
+  -- on row 116, every front pic's on row 72).
   local TARGETS = {
-    gba = { w = 240, h = 160, enemy = { 176, 72 }, player = { 64, 104 }, playerWidth = 150, wideW = 352, wideH = 200, wideX = 56, wideY = 20 },
+    gba = { w = 240, h = 160, enemy = { 176, 72 }, player = { 72, 116 }, playerWidth = 150, wideW = 352, wideH = 200, wideX = 56, wideY = 20 },
     gb = { w = 160, h = 144, enemy = { 124, 56 }, player = { 40, 100 }, playerWidth = 112, wideW = 288, wideH = 168, wideX = 64, wideY = 12 },
   }
 
