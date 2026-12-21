@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.8
+- Gold/Silver/Crystal and Red/Blue/Yellow with battle backgrounds: the HP boxes no longer sit on white rectangles. The white paper behind the names, levels and HP bars is now see-through, so the background shows all around them; the HP and EXP bars themselves stay solid.
+- New SEE-THROUGH HUD option (on by default). OFF brings back the classic white boxes.
+
 ## 3.4.7
 - GEN 4 PLATINUM and GEN 5 BLACK/WHITE backgrounds in FireRed/LeafGreen/Ruby/Sapphire/Emerald: your own Pokemon now stands in the middle of its platform. The platform was drawn 8 px left of and 12 px above the spot where the game puts your Pokemon's feet, so it looked off-centre (the opponent's side was already right).
 
