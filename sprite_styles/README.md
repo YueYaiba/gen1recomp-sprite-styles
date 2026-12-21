@@ -110,6 +110,11 @@ renderer's own frame placement, so it lines up with any scale mode and with
 or without Kanto Gear (including Full Gear on a dual-screen handheld).
 SHOWDOWN has no platforms (Pokémon stand on the scenery).
 
+In Red/Blue/Yellow and Gold/Silver/Crystal, **SEE-THROUGH HUD** (on by
+default) lets the background show behind the HP boxes: the white paper the
+game prints names, levels and HP bars on is keyed out, while the HP and EXP
+bars stay solid. Turn it off for the classic white boxes.
+
 ## Battle transitions
 
 With battle backgrounds on, battles start with a full-screen 16:9 transition

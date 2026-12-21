@@ -137,6 +137,8 @@ mod.options:define({
     description = "Season of the GEN 5 BLACK/WHITE backgrounds that change with the seasons (routes, tall grass). FOLLOW THE MONTH uses Black/White's own cycle (spring in January, May, September; winter in April, August, December)." },
   { key = "transitions", label = "BATTLE TRANSITIONS", type = "toggle", default = true,
     description = "With battle backgrounds on: a full-screen 16:9 transition (swirls, wipes, hexagons...) leads into each battle." },
+  { key = "seehud", label = "SEE-THROUGH HUD", type = "toggle", default = true,
+    description = "Red/Blue/Yellow and Gold/Silver/Crystal with battle backgrounds on: the white paper around the HP boxes (names, levels, HP bars) is see-through, so the background shows behind them instead of white boxes. The HP and EXP bars stay solid." },
   { key = "widebars", label = "FILL 16:9 BARS", type = "toggle", default = true,
     description = "Extend the battle background into the black bars around the game, so it fills a widescreen (e.g. AYN Thor top screen). The game frame itself is untouched." },
 })
@@ -1314,12 +1316,13 @@ if generation == 1 or generation == 2 then
   end
 
   -- Paint `img` into the battlefield around the given (already drawn) boxes.
-  local function paint(battle, img, skipPlayerHud)
+  local function paint(battle, img, skipPlayerHud, bottomOverride)
     local G = love.graphics
-    local bottom = (type(battle.bottomUIVisible) == "function" and battle:bottomUIVisible() == false) and 144 or 96
+    local bottom = bottomOverride
+      or (type(battle.bottomUIVisible) == "function" and battle:bottomUIVisible() == false) and 144 or 96
     local hud = not (type(battle.statusHUDVisible) == "function" and battle:statusHUDVisible() == false)
     local rects
-    if hud then
+    if hud and skipPlayerHud ~= "all" then
       rects = { { 96, 0, 64, 32 }, { 0, 32, 160, 24 }, { 0, 56, 72, bottom - 56 } }
       if skipPlayerHud then rects[#rects + 1] = { 72, 56, 88, bottom - 56 } end
       if bottom > 96 then rects[#rects + 1] = { 0, 96, 160, bottom - 96 } end
@@ -1354,6 +1357,138 @@ if generation == 1 or generation == 2 then
     return true
   end
 
+  -- SEE-THROUGH HUD.  Neither game has a HUD box: the HUD is text and tiles
+  -- printed on the screen's white paper (Gen 2 also lays a paper strip under
+  -- every line it prints).  The HUD is drawn into a canvas of its own and
+  -- composited with the paper keyed out, so the scene shows behind the
+  -- names and levels.  Paper inside the HP / EXP bars (between their top and
+  -- bottom rules) is kept, so the bars stay solid.
+  local KEY_SHADER = [[
+    extern vec2 texSize;
+    extern float paperMin;
+    extern vec4 bars[3];
+    bool isPaper(vec4 p) { return p.a > 0.5 && min(p.r, min(p.g, p.b)) > paperMin; }
+    bool isInk(vec4 p) { return p.a > 0.5 && !isPaper(p); }
+    vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
+      vec4 p = Texel(tex, tc);
+      if (!isPaper(p)) return p * color;
+      vec2 px = tc * texSize;
+      for (int i = 0; i < 3; i++) {
+        vec4 r = bars[i];
+        if (px.x >= r.x && px.x < r.x + r.z && px.y >= r.y && px.y < r.y + r.w) {
+          bool up = false;
+          bool down = false;
+          for (int k = 1; k <= 3; k++) {
+            vec2 d = vec2(0.0, float(k));
+            if (px.y - d.y >= r.y && isInk(Texel(tex, (px - d) / texSize))) up = true;
+            if (px.y + d.y < r.y + r.w && isInk(Texel(tex, (px + d) / texSize))) down = true;
+          }
+          if (up && down) return p * color;
+        }
+      }
+      return vec4(0.0);
+    }
+  ]]
+  -- bar rows in 160x144 pixels: "HP:" badge, the six cells, the end cap
+  local BARS = generation == 2
+    and { { 32, 16, 56, 8 }, { 96, 72, 56, 8 }, { 80, 88, 64, 8 } }   -- enemy HP, player HP, EXP
+    or { { 24, 16, 64, 8 }, { 88, 72, 64, 8 }, { 0, 0, 0, 0 } }       -- enemy HP, player HP (":[" to the cap)
+  local keyShader, hudCanvas, keyCopy
+
+  local function seeThrough()
+    return option("seehud", true) ~= false
+  end
+
+  local function getKeyShader()
+    if keyShader == nil then
+      local ok, sh = pcall(love.graphics.newShader, KEY_SHADER)
+      keyShader = ok and sh or false
+      if not ok then info("Sprite Styles: see-through HUD shader failed: %s", tostring(sh)) end
+      if keyShader then
+        keyShader:send("texSize", { 160, 144 })
+        keyShader:send("bars", (unpack or table.unpack)(BARS))
+      end
+    end
+    return keyShader or nil
+  end
+
+  local function newCanvas()
+    local okPC, PixelCanvas = pcall(require, "src.render.PixelCanvas")
+    local c
+    if okPC and type(PixelCanvas) == "table" and type(PixelCanvas.new) == "function" then
+      local ok, made = pcall(PixelCanvas.new, 160, 144)
+      if ok then c = made end
+    end
+    c = c or love.graphics.newCanvas(160, 144)
+    c:setFilter("nearest", "nearest")
+    return c
+  end
+
+  -- Gen 2: run a HUD draw function into a clear canvas, then composite it
+  -- over the scene with the paper keyed out.  false when it cannot.
+  -- Gen 1 (colour pipeline): the HUDs are already in the gray BG canvas the
+  -- zone pass coloured onto the screen; after the scene is painted over the
+  -- whole field, the HUD blocks of that canvas go through the zone pass
+  -- again with the paper keyed out.
+  local function keyedGen1Hud(battle, sx, sy, clipY)
+    local src = battle.bgCanvas
+    local sh = getKeyShader()
+    if not (sh and src and type(battle.drawZonePass) == "function") then return end
+    local G = love.graphics
+    keyCopy = keyCopy or newCanvas()
+    local iw, ih = src:getDimensions()
+    G.push("all")
+    G.setCanvas(keyCopy)
+    G.origin()
+    G.setScissor()
+    G.clear(0, 0, 0, 0)
+    sh:send("paperMin", 0.83)               -- the zone shader's own paper threshold
+    G.setShader(sh)
+    G.setColor(1, 1, 1, 1)
+    local player = PLAYER_HUD
+    if clipY and clipY < player[2] + player[4] then
+      player = { player[1], player[2], player[3], math.max(0, clipY - player[2]) }
+    end
+    for _, r in ipairs({ ENEMY_HUD, player }) do
+      if r[4] <= 0 then break end
+      local qk = "key:" .. r[1] .. ":" .. r[2] .. ":" .. r[3] .. ":" .. r[4] .. ":" .. iw .. "x" .. ih
+      local q = paintQuads[qk]
+      if not q then q = G.newQuad(r[1], r[2], r[3], r[4], iw, ih); paintQuads[qk] = q end
+      G.draw(src, q, r[1], r[2])
+    end
+    G.pop()
+    G.push("all")
+    if (sx or 0) ~= 0 or (sy or 0) ~= 0 then G.translate(sx or 0, sy or 0) end
+    local ok, err = pcall(battle.drawZonePass, battle, keyCopy, 0, 0)
+    G.pop()
+    if not ok then info("Sprite Styles: see-through HUD (Gen 1) failed: %s", tostring(err)) end
+  end
+
+  local function keyedHud(fn, ...)
+    local sh = getKeyShader()
+    if not sh then return false end
+    local G = love.graphics
+    hudCanvas = hudCanvas or newCanvas()
+    G.push("all")
+    G.setCanvas(hudCanvas)
+    G.origin()
+    G.setScissor()
+    G.setShader()
+    G.clear(0, 0, 0, 0)
+    G.setColor(1, 1, 1, 1)
+    local ok, err = pcall(fn, ...)
+    G.pop()
+    if not ok then error(err, 0) end
+    G.push("all")
+    sh:send("paperMin", 0.94)
+    G.setShader(sh)
+    G.setColor(1, 1, 1, 1)
+    G.setBlendMode("alpha", "premultiplied")
+    G.draw(hudCanvas, 0, 0)
+    G.pop()
+    return true
+  end
+
   if generation == 1 then
     local okB, BattleState = pcall(require, "src.battle.BattleState")
     if okB and type(BattleState) == "table" and type(BattleState.drawPicsLayer) == "function" then
@@ -1365,7 +1500,20 @@ if generation == 1 or generation == 2 then
         if onlySide == nil and not self.grayPics and not self.fieldCleared and wide(self) then
           local frameImg, wideImg = scene(self)
           if frameImg then
-            paint(self, frameImg, false)
+            -- SEE-THROUGH HUD: the scene goes under the HUD blocks too.  The
+            -- colour pipeline has already put the HUDs on screen, so they are
+            -- redrawn over the scene with the paper keyed out; the flat
+            -- fallback draws its HUDs after the pics, on top by itself.
+            local colour = type(self.colorMode) == "function" and self:colorMode()
+            local keyed = seeThrough() and getKeyShader()
+              and (not colour or (self.bgCanvas and type(self.drawZonePass) == "function"))
+            -- the move-select boxes are BG tiles that replace the field's
+            -- rows from 64 (56 for Mimic) down, like the game's own pic clip
+            local clipY = keyed and not skipMenuClip
+              and not (type(self.bottomUIVisible) == "function" and self:bottomUIVisible() == false)
+              and (self.phase == "mimicSelect" and 56 or self.phase == "moveSelect" and 64) or nil
+            paint(self, frameImg, keyed and "all" or false, clipY)
+            if keyed and colour then keyedGen1Hud(self, sx, sy, clipY) end
             if wideImg and option("widebars", true) ~= false then pendingWide, pendingFrame = wideImg, frameNo end
           end
         end
@@ -1376,13 +1524,48 @@ if generation == 1 or generation == 2 then
     local okB, BattleState = pcall(require, "src.ui.gen2.BattleState")
     if okB and type(BattleState) == "table" and type(BattleState.drawPics) == "function" then
       local original = BattleState.drawPics
+      -- SEE-THROUGH HUD: drawHud paints the scene over the whole field
+      -- BEFORE the enemy HUD (which the game draws ahead of the pics) and
+      -- then both HUDs go through the paper key.
+      local keyedFor = setmetatable({}, { __mode = "k" })
+      if type(BattleState.drawHud) == "function" and type(BattleState.drawEnemyHud) == "function"
+         and type(BattleState.drawPlayerHud) == "function" then
+        local drawHud, drawEnemyHud, drawPlayerHud = BattleState.drawHud, BattleState.drawEnemyHud, BattleState.drawPlayerHud
+        BattleState.drawHud = function(self, ...)
+          if seeThrough() and not self.captureScreen and not self.liftedPass and wide(self) and getKeyShader() then
+            local frameImg = scene(self)
+            if frameImg then
+              paint(self, frameImg, "all")
+              keyedFor[self] = true
+              local ok, err = pcall(drawHud, self, ...)
+              keyedFor[self] = nil
+              if not ok then error(err, 0) end
+              return
+            end
+          end
+          return drawHud(self, ...)
+        end
+        local function keyedSide(originalFn)
+          return function(self, ...)
+            if keyedFor[self] and not self.captureScreen
+               and not (type(self.statusHUDVisible) == "function" and self:statusHUDVisible() == false)
+               and keyedHud(originalFn, self, ...) then
+              return
+            end
+            return originalFn(self, ...)
+          end
+        end
+        BattleState.drawEnemyHud = keyedSide(drawEnemyHud)
+        BattleState.drawPlayerHud = keyedSide(drawPlayerHud)
+      end
       BattleState.drawPics = function(self, ...)
         Transition.battleVisible()
         if not self.captureScreen and not self.liftedPass and wide(self) then
           local frameImg, wideImg = scene(self)
           if frameImg then
-            -- the player HUD is drawn after the pics here, so it covers the scene itself
-            paint(self, frameImg, true)
+            -- the player HUD is drawn after the pics here, so it covers the scene itself;
+            -- with SEE-THROUGH HUD drawHud already painted the whole field
+            if not keyedFor[self] then paint(self, frameImg, true) end
             if wideImg and option("widebars", true) ~= false then
               -- Crystal raises render.letterbox AFTER its battle panel, so the
               -- bars must go around the frame, not under it: remember where
