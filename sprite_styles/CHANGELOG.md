@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.4.9
+- Hotfix for 3.4.8's SEE-THROUGH HUD: on some devices (Android handhelds) the battle HUD, the Pokemon and the text box went missing on alternate frames, so sprites flickered and parts of the HUD disappeared. The see-through HUD is now drawn directly on screen instead of through an off-screen picture. Still on by default.
+
 ## 3.4.8
 - Gold/Silver/Crystal and Red/Blue/Yellow with battle backgrounds: the HP boxes no longer sit on white rectangles. The white paper behind the names, levels and HP bars is now see-through, so the background shows all around them; the HP and EXP bars themselves stay solid.
 - New SEE-THROUGH HUD option (on by default). OFF brings back the classic white boxes.
