@@ -1359,136 +1359,205 @@ if generation == 1 or generation == 2 then
 
   -- SEE-THROUGH HUD.  Neither game has a HUD box: the HUD is text and tiles
   -- printed on the screen's white paper (Gen 2 also lays a paper strip under
-  -- every line it prints).  The HUD is drawn into a canvas of its own and
-  -- composited with the paper keyed out, so the scene shows behind the
-  -- names and levels.  Paper inside the HP / EXP bars (between their top and
-  -- bottom rules) is kept, so the bars stay solid.
-  local KEY_SHADER = [[
-    extern vec2 texSize;
-    extern float paperMin;
-    extern vec4 bars[3];
-    bool isPaper(vec4 p) { return p.a > 0.5 && min(p.r, min(p.g, p.b)) > paperMin; }
-    bool isInk(vec4 p) { return p.a > 0.5 && !isPaper(p); }
-    vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
-      vec4 p = Texel(tex, tc);
-      if (!isPaper(p)) return p * color;
-      vec2 px = tc * texSize;
-      for (int i = 0; i < 3; i++) {
-        vec4 r = bars[i];
-        if (px.x >= r.x && px.x < r.x + r.z && px.y >= r.y && px.y < r.y + r.w) {
+  -- every line it prints).  The scene is painted over the whole field and the
+  -- HUD is then drawn straight on top of it with its paper left out, by the
+  -- game's own palette shaders swapped for keyed copies while the HUD draws.
+  -- No off-screen canvas: 3.4.8 rendered the HUD into one, and on Yue's
+  -- Android handheld that lost the HUD, the pics and the text box on
+  -- alternate frames.  Paper between the top and bottom rules of the HP /
+  -- EXP bars is kept, so the bars stay solid.
+
+  -- Gen 2: GbcPalette's tile shader, with colour 0 (the paper) left out.
+  -- `sandwich` (a bar tile): colour 0 that has ink within 3 px above AND
+  -- below inside its own 8 px tile row is the bar's channel, and stays.
+  local GEN2_KEY = [[
+    extern vec3 pal0;
+    extern vec3 pal1;
+    extern vec3 pal2;
+    extern vec3 pal3;
+    extern float sandwich;
+    extern float sheetH;
+    float shadeOf(vec4 p) { return floor((1.0 - p.r) * 3.0 + 0.5); }
+    vec4 effect(vec4 tint, Image tex, vec2 uv, vec2 screen) {
+      vec4 px = Texel(tex, uv);
+      float shade = shadeOf(px);
+      if (shade < 0.5) {
+        bool keep = false;
+        if (sandwich > 0.5) {
+          float y = uv.y * sheetH;
+          float top = floor(y / 8.0) * 8.0;
           bool up = false;
           bool down = false;
           for (int k = 1; k <= 3; k++) {
-            vec2 d = vec2(0.0, float(k));
-            if (px.y - d.y >= r.y && isInk(Texel(tex, (px - d) / texSize))) up = true;
-            if (px.y + d.y < r.y + r.w && isInk(Texel(tex, (px + d) / texSize))) down = true;
+            float d = float(k);
+            if (y - d >= top) {
+              vec4 a = Texel(tex, vec2(uv.x, (y - d) / sheetH));
+              if (a.a > 0.5 && shadeOf(a) > 0.5) up = true;
+            }
+            if (y + d < top + 8.0) {
+              vec4 b = Texel(tex, vec2(uv.x, (y + d) / sheetH));
+              if (b.a > 0.5 && shadeOf(b) > 0.5) down = true;
+            }
           }
-          if (up && down) return p * color;
+          keep = up && down;
         }
+        if (!keep) return vec4(0.0);
       }
-      return vec4(0.0);
+      vec3 rgb = pal0;
+      if (shade > 2.5) { rgb = pal3; } else if (shade > 1.5) { rgb = pal2; } else if (shade > 0.5) { rgb = pal1; }
+      return vec4(rgb, px.a) * tint;
     }
   ]]
-  -- bar rows in 160x144 pixels: "HP:" badge, the six cells, the end cap
-  local BARS = generation == 2
-    and { { 32, 16, 56, 8 }, { 96, 72, 56, 8 }, { 80, 88, 64, 8 } }   -- enemy HP, player HP, EXP
-    or { { 24, 16, 64, 8 }, { 88, 72, 64, 8 }, { 0, 0, 0, 0 } }       -- enemy HP, player HP (":[" to the cap)
-  local keyShader, hudCanvas, keyCopy
+
+  -- Gen 1: PaletteFX's zone shader, with the paper (red > 0.83, its own c0
+  -- bucket) left out except inside the HP bars.
+  local GEN1_KEY = [[
+    extern vec3 c0; extern vec3 c1; extern vec3 c2; extern vec3 c3;
+    extern vec2 texSize;
+    extern vec4 bars[2];
+    vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
+      vec4 p = Texel(tex, tc);
+      if (p.r > 0.83) {
+        bool keep = false;
+        vec2 px = tc * texSize;
+        for (int i = 0; i < 2; i++) {
+          vec4 r = bars[i];
+          if (px.x >= r.x && px.x < r.x + r.z && px.y >= r.y && px.y < r.y + r.w) {
+            bool up = false;
+            bool down = false;
+            for (int k = 1; k <= 3; k++) {
+              float d = float(k);
+              if (px.y - d >= r.y && Texel(tex, vec2(px.x, px.y - d) / texSize).r <= 0.83) up = true;
+              if (px.y + d < r.y + r.w && Texel(tex, vec2(px.x, px.y + d) / texSize).r <= 0.83) down = true;
+            }
+            if (up && down) keep = true;
+          }
+        }
+        if (!keep) return vec4(0.0);
+      }
+      vec3 mapped = p.r > 0.83 ? c0 : (p.r > 0.5 ? c1 : (p.r > 0.17 ? c2 : c3));
+      return vec4(mapped, p.a);
+    }
+  ]]
+  -- Gen 1 HP bar rows, 160x144 pixels: ":[" to the cap (enemy, player)
+  local GEN1_BARS = { { 24, 16, 64, 8 }, { 88, 72, 64, 8 } }
+  -- Gen 2 bar tiles (tile coordinates): enemy HP cells + cap, player HP, EXP
+  local function gen2BarTile(tx, ty)
+    return (ty == 2 and tx >= 4 and tx <= 10) or (ty == 9 and tx >= 12 and tx <= 18)
+      or (ty == 11 and tx >= 10 and tx <= 17)
+  end
+
+  -- Set when the keyed draw failed on this device: the HUD then draws the
+  -- classic way for the rest of the session (logged once).
+  local keyBroken = false
+  local function keyFailed(err)
+    if keyBroken then return end
+    keyBroken = true
+    if mod.log and type(mod.log.warn) == "function" then
+      pcall(mod.log.warn, mod.log, "Sprite Styles: SEE-THROUGH HUD is off for this session, it failed here: %s", tostring(err))
+    end
+  end
 
   local function seeThrough()
-    return option("seehud", true) ~= false
+    return not keyBroken and option("seehud", true) ~= false
   end
 
-  local function getKeyShader()
-    if keyShader == nil then
-      local ok, sh = pcall(love.graphics.newShader, KEY_SHADER)
-      keyShader = ok and sh or false
-      if not ok then info("Sprite Styles: see-through HUD shader failed: %s", tostring(sh)) end
-      if keyShader then
-        keyShader:send("texSize", { 160, 144 })
-        keyShader:send("bars", (unpack or table.unpack)(BARS))
-      end
+  local shaders = {}
+  local function keyShader(which)
+    local hit = shaders[which]
+    if hit == nil then
+      local ok, sh = pcall(love.graphics.newShader, which == 1 and GEN1_KEY or GEN2_KEY)
+      hit = ok and sh or false
+      if not ok then keyFailed(sh) end
+      shaders[which] = hit
     end
-    return keyShader or nil
+    return hit or nil
   end
+  local function getKeyShader() return keyShader(generation == 1 and 1 or 2) end
 
-  local function newCanvas()
-    local okPC, PixelCanvas = pcall(require, "src.render.PixelCanvas")
-    local c
-    if okPC and type(PixelCanvas) == "table" and type(PixelCanvas.new) == "function" then
-      local ok, made = pcall(PixelCanvas.new, 160, 144)
-      if ok then c = made end
-    end
-    c = c or love.graphics.newCanvas(160, 144)
-    c:setFilter("nearest", "nearest")
-    return c
-  end
-
-  -- Gen 2: run a HUD draw function into a clear canvas, then composite it
-  -- over the scene with the paper keyed out.  false when it cannot.
-  -- Gen 1 (colour pipeline): the HUDs are already in the gray BG canvas the
-  -- zone pass coloured onto the screen; after the scene is painted over the
-  -- whole field, the HUD blocks of that canvas go through the zone pass
-  -- again with the paper keyed out.
-  local function keyedGen1Hud(battle, sx, sy, clipY)
+  -- Gen 1 (colour pipeline): the HUDs are in the gray BG canvas that the zone
+  -- pass coloured onto the screen.  After the scene is painted over the
+  -- whole field, the same zone pass runs again over it, through the keyed
+  -- copy of its shader, so only the HUD's ink lands on the scene.  true when
+  -- it drew.
+  local okFX, PaletteFX = pcall(require, "src.render.PaletteFX")
+  local function keyedGen1Hud(battle, sx, sy)
     local src = battle.bgCanvas
     local sh = getKeyShader()
-    if not (sh and src and type(battle.drawZonePass) == "function") then return end
-    local G = love.graphics
-    keyCopy = keyCopy or newCanvas()
-    local iw, ih = src:getDimensions()
-    G.push("all")
-    G.setCanvas(keyCopy)
-    G.origin()
-    G.setScissor()
-    G.clear(0, 0, 0, 0)
-    sh:send("paperMin", 0.83)               -- the zone shader's own paper threshold
-    G.setShader(sh)
-    G.setColor(1, 1, 1, 1)
-    local player = PLAYER_HUD
-    if clipY and clipY < player[2] + player[4] then
-      player = { player[1], player[2], player[3], math.max(0, clipY - player[2]) }
+    if not (sh and src and okFX and type(PaletteFX) == "table" and type(PaletteFX.shader) == "function"
+            and type(battle.drawZonePass) == "function") then
+      return false
     end
-    for _, r in ipairs({ ENEMY_HUD, player }) do
-      if r[4] <= 0 then break end
-      local qk = "key:" .. r[1] .. ":" .. r[2] .. ":" .. r[3] .. ":" .. r[4] .. ":" .. iw .. "x" .. ih
-      local q = paintQuads[qk]
-      if not q then q = G.newQuad(r[1], r[2], r[3], r[4], iw, ih); paintQuads[qk] = q end
-      G.draw(src, q, r[1], r[2])
-    end
-    G.pop()
-    G.push("all")
-    if (sx or 0) ~= 0 or (sy or 0) ~= 0 then G.translate(sx or 0, sy or 0) end
-    local ok, err = pcall(battle.drawZonePass, battle, keyCopy, 0, 0)
-    G.pop()
-    if not ok then info("Sprite Styles: see-through HUD (Gen 1) failed: %s", tostring(err)) end
-  end
-
-  local function keyedHud(fn, ...)
-    local sh = getKeyShader()
-    if not sh then return false end
     local G = love.graphics
-    hudCanvas = hudCanvas or newCanvas()
+    local stock = PaletteFX.shader
     G.push("all")
-    G.setCanvas(hudCanvas)
-    G.origin()
-    G.setScissor()
-    G.setShader()
-    G.clear(0, 0, 0, 0)
-    G.setColor(1, 1, 1, 1)
-    local ok, err = pcall(fn, ...)
+    local ok, err = pcall(function()
+      sh:send("texSize", { src:getDimensions() })
+      sh:send("bars", (unpack or table.unpack)(GEN1_BARS))
+      PaletteFX.shader = function() return sh end
+      -- the shaking arm of the zone pass fills each zone first: offset it ourselves
+      if (sx or 0) ~= 0 or (sy or 0) ~= 0 then G.translate(sx or 0, sy or 0) end
+      battle:drawZonePass(src, 0, 0)
+    end)
+    PaletteFX.shader = stock
     G.pop()
-    if not ok then error(err, 0) end
-    G.push("all")
-    sh:send("paperMin", 0.94)
-    G.setShader(sh)
-    G.setColor(1, 1, 1, 1)
-    G.setBlendMode("alpha", "premultiplied")
-    G.draw(hudCanvas, 0, 0)
-    G.pop()
+    if not ok then keyFailed(err); return false end
     return true
   end
 
+  -- Gen 2: run a HUD draw function straight onto the scene, with the paper
+  -- left out: GbcPalette's tile shader swapped for the keyed copy, and the
+  -- paper strips Chrome lays under printed text skipped.  false when it
+  -- cannot (the caller then draws the HUD the classic way).
+  local okGP, GbcPalette = pcall(require, "src.render.GbcPalette")
+  local okBH, BattleHud = pcall(require, "src.ui.gen2.BattleHud")
+  local sandwichNext = false
+  local function keyedHud(fn, ...)
+    if keyBroken then return false end
+    local sh = getKeyShader()
+    if not (sh and okGP and type(GbcPalette) == "table" and type(GbcPalette.useRaw) == "function"
+            and okBH and type(BattleHud) == "table" and type(BattleHud.drawTile) == "function") then
+      return false
+    end
+    local G = love.graphics
+    local stockRaw, stockRect, stockTile = GbcPalette.useRaw, G.rectangle, BattleHud.drawTile
+    local function channel(colors, i)
+      local c = type(colors) == "table" and colors[i] or nil
+      if type(c) ~= "table" then return 1, 1, 1 end
+      return (c[1] or 255) / 255, (c[2] or 255) / 255, (c[3] or 255) / 255
+    end
+    GbcPalette.useRaw = function(colors)
+      sh:send("pal0", { channel(colors, 1) })
+      sh:send("pal1", { channel(colors, 2) })
+      sh:send("pal2", { channel(colors, 3) })
+      sh:send("pal3", { channel(colors, 4) })
+      sh:send("sandwich", sandwichNext and 1 or 0)
+      G.setShader(sh)
+      return true
+    end
+    BattleHud.drawTile = function(this, key, firstTile, tile, tx, ty, colors, mirror)
+      local image = type(this.image) == "function" and this:image(key) or nil
+      sandwichNext = gen2BarTile(tx, ty) and image ~= nil
+      if sandwichNext then sh:send("sheetH", image:getHeight()) end
+      local ok, a, b = pcall(stockTile, this, key, firstTile, tile, tx, ty, colors, mirror)
+      sandwichNext = false
+      if not ok then error(a, 0) end
+      return a, b
+    end
+    -- the paper strip under each printed line (Chrome's drawThrough)
+    G.rectangle = function(mode, ...)
+      if mode == "fill" then
+        local r, g, b, a = G.getColor()
+        if a >= 0.99 and r > 0.94 and g > 0.94 and b > 0.94 then return end
+      end
+      return stockRect(mode, ...)
+    end
+    local ok, err = pcall(fn, ...)
+    GbcPalette.useRaw, G.rectangle, BattleHud.drawTile = stockRaw, stockRect, stockTile
+    sandwichNext = false
+    if not ok then error(err, 0) end   -- the game's own HUD code failed: not ours to hide
+    return true
+  end
   if generation == 1 then
     local okB, BattleState = pcall(require, "src.battle.BattleState")
     if okB and type(BattleState) == "table" and type(BattleState.drawPicsLayer) == "function" then
@@ -1513,7 +1582,16 @@ if generation == 1 or generation == 2 then
               and not (type(self.bottomUIVisible) == "function" and self:bottomUIVisible() == false)
               and (self.phase == "mimicSelect" and 56 or self.phase == "moveSelect" and 64) or nil
             paint(self, frameImg, keyed and "all" or false, clipY)
-            if keyed and colour then keyedGen1Hud(self, sx, sy, clipY) end
+            if keyed and colour and not keyedGen1Hud(self, sx, sy, clipY) then
+              -- the HUD copy failed: put the scene back the classic way (around the HUD boxes),
+              -- after drawing the game's own HUD blocks over the full-field paint
+              local src = self.bgCanvas
+              local G = love.graphics
+              G.push("all")
+              pcall(self.drawZonePass, self, src, sx or 0, sy or 0)
+              G.pop()
+              paint(self, frameImg, false, clipY)
+            end
             if wideImg and option("widebars", true) ~= false then pendingWide, pendingFrame = wideImg, frameNo end
           end
         end
